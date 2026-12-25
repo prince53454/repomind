@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-workflows"
+version = "0.1.0"
+description = "RepoMind advanced engineering workflows."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-llm",
+    "repomind-orchestration",
+    "repomind-agents",
+    "repomind-debugger",
+    "repomind-repair",
+    "repomind-verification",
+    "repomind-review",
+    "repomind-memory",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_workflows"]

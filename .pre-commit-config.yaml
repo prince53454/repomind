@@ -1,0 +1,45 @@
+default_install_hook_types: [pre-commit]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: detect-private-key
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Ruff lint
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: Ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: mypy
+        name: Mypy type check
+        entry: uv run mypy apps workers packages tests
+        language: system
+        pass_filenames: false
+        files: \.py$
+      - id: prettier
+        name: Prettier format
+        entry: npx prettier --write
+        language: system
+        types_or: [ts, tsx, javascript, jsx, json, css, markdown, yaml]
+      - id: eslint
+        name: ESLint
+        entry: npm run lint:js
+        language: system
+        pass_filenames: false
+        files: \.(ts|tsx)$

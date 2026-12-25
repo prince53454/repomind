@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-retrieval"
+version = "0.1.0"
+description = "RepoMind hybrid code retrieval system."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-code-intelligence",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_retrieval"]

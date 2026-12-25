@@ -1,0 +1,42 @@
+{
+  "name": "repomind",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RepoMind monorepo: Next.js web app, FastAPI service and Python workers.",
+  "workspaces": [
+    "apps/web",
+    "packages/shared-types"
+  ],
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=11.0.0"
+  },
+  "scripts": {
+    "dev:web": "npm run dev --workspace @repomind/web",
+    "build:web": "npm run build --workspace @repomind/web",
+    "start:web": "npm run start --workspace @repomind/web",
+    "lint:js": "npm run lint --workspaces --if-present",
+    "format:js": "prettier --write .",
+    "format:check:js": "prettier --check .",
+    "typecheck:js": "npm run typecheck --workspaces --if-present",
+    "test:js": "npm run test --workspaces --if-present",
+    "lint:py": "uv run ruff check .",
+    "format:py": "uv run ruff format .",
+    "format:check:py": "uv run ruff format --check .",
+    "typecheck:py": "uv run mypy apps workers packages tests",
+    "test:py": "uv run pytest",
+    "lint": "npm run lint:js && npm run lint:py",
+    "format": "npm run format:js && npm run format:py",
+    "format:check": "npm run format:check:js && npm run format:check:py",
+    "typecheck": "npm run typecheck:js && npm run typecheck:py",
+    "test": "npm run test:py && npm run test:js",
+    "build": "npm run build:web",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build",
+    "db:migrate": "uv run alembic -c apps/api/alembic.ini upgrade head",
+    "db:downgrade": "uv run alembic -c apps/api/alembic.ini downgrade -1",
+    "db:revision": "uv run alembic -c apps/api/alembic.ini revision --autogenerate"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}

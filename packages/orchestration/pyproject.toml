@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-orchestration"
+version = "0.1.0"
+description = "RepoMind multi-agent orchestration engine."
+requires-python = ">=3.12"
+dependencies = [
+    "langgraph",
+    "langchain-core",
+    "repomind-llm",
+    "repomind-context-engine",
+    "repomind-code-intelligence",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_orchestration"]

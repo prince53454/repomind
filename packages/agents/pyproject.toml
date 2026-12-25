@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-agents"
+version = "0.1.0"
+description = "RepoMind specialized agents (planner, code analyst)."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-llm",
+    "repomind-orchestration",
+    "repomind-context-engine",
+    "repomind-code-intelligence",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_agents"]

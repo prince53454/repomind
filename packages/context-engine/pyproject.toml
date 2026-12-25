@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-context-engine"
+version = "0.1.0"
+description = "RepoMind advanced context engineering engine."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-code-intelligence",
+    "repomind-retrieval",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_context_engine"]

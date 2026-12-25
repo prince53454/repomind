@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-debugger"
+version = "0.1.0"
+description = "RepoMind autonomous debugging system."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-llm",
+    "repomind-agents",
+    "repomind-context-engine",
+    "repomind-code-intelligence",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_debugger"]

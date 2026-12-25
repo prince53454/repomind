@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-repair"
+version = "0.1.0"
+description = "RepoMind autonomous code repair engine."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-llm",
+    "repomind-debugger",
+    "repomind-context-engine",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_repair"]

@@ -1,0 +1,153 @@
+<frozen runpy>:130: RuntimeWarning: 'repomind_research.context_retrieval' found in sys.modules after import of package 'repomind_research', but prior to execution of 'repomind_research.context_retrieval'; this may result in unpredictable behaviour
+{
+  "seed": 42,
+  "methods": {
+    "keyword": {
+      "recall@3": 0.5,
+      "mrr": 0.6666666666666666,
+      "per_query": [
+        {
+          "query": "login failure password",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        },
+        {
+          "query": "route calls login",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        },
+        {
+          "query": "hash utility",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        }
+      ]
+    },
+    "naive_filename": {
+      "recall@3": 0.5,
+      "mrr": 0.6666666666666666,
+      "per_query": [
+        {
+          "query": "login failure password",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        },
+        {
+          "query": "route calls login",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        },
+        {
+          "query": "hash utility",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        }
+      ]
+    },
+    "dep_aware_1hop": {
+      "recall@3": 0.5,
+      "mrr": 0.6666666666666666,
+      "per_query": [
+        {
+          "query": "login failure password",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        },
+        {
+          "query": "route calls login",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        },
+        {
+          "query": "hash utility",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        }
+      ]
+    },
+    "dep_aware_2hop": {
+      "recall@3": 0.5,
+      "mrr": 0.6666666666666666,
+      "per_query": [
+        {
+          "query": "login failure password",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        },
+        {
+          "query": "route calls login",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        },
+        {
+          "query": "hash utility",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py",
+            "src/auth/passwords.py"
+          ]
+        }
+      ]
+    },
+    "ablation_no_expansion": {
+      "recall@3": 0.38888888888888884,
+      "mrr": 0.6666666666666666,
+      "per_query": [
+        {
+          "query": "login failure password",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py"
+          ]
+        },
+        {
+          "query": "route calls login",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py"
+          ]
+        },
+        {
+          "query": "hash utility",
+          "pred": [
+            "src/auth/login.py",
+            "src/auth/verify.py"
+          ]
+        }
+      ]
+    }
+  }
+}

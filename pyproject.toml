@@ -1,0 +1,152 @@
+[project]
+name = "repomind-workspace"
+version = "0.1.0"
+description = "RepoMind monorepo workspace and shared Python development tooling."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-agent-core",
+    "repomind-api",
+    "repomind-llm",
+    "repomind-orchestration",
+    "repomind-agents",
+    "repomind-debugger",
+    "repomind-repair",
+    "repomind-verification",
+    "repomind-review",
+    "repomind-memory",
+    "repomind-workflows",
+    "repomind-hardening",
+    "repomind-observability",
+    "repomind-research",
+    "repomind-context-engine",
+    "repomind-code-intelligence",
+    "repomind-core",
+    "repomind-evaluation",
+    "repomind-retrieval",
+    "repomind-workers",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+    "apps/api",
+    "workers",
+    "packages/context-engine",
+    "packages/core",
+    "packages/agent-core",
+    "packages/llm",
+    "packages/orchestration",
+    "packages/agents",
+    "packages/debugger",
+    "packages/repair",
+    "packages/verification",
+    "packages/review",
+    "packages/memory",
+    "packages/workflows",
+    "packages/hardening",
+    "packages/observability",
+    "packages/research",
+    "packages/code-intelligence",
+    "packages/retrieval",
+    "packages/evaluation",
+]
+
+[tool.uv.sources]
+repomind-agent-core = { workspace = true }
+repomind-api = { workspace = true }
+repomind-llm = { workspace = true }
+repomind-orchestration = { workspace = true }
+repomind-agents = { workspace = true }
+repomind-debugger = { workspace = true }
+repomind-repair = { workspace = true }
+repomind-verification = { workspace = true }
+repomind-review = { workspace = true }
+repomind-memory = { workspace = true }
+repomind-workflows = { workspace = true }
+repomind-hardening = { workspace = true }
+repomind-observability = { workspace = true }
+repomind-research = { workspace = true }
+repomind-context-engine = { workspace = true }
+repomind-code-intelligence = { workspace = true }
+repomind-core = { workspace = true }
+repomind-evaluation = { workspace = true }
+repomind-retrieval = { workspace = true }
+repomind-workers = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "mypy>=1.15.0",
+    "pre-commit>=4.0.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+    "ruff>=0.9.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["apps", "workers", "packages", "tests"]
+extend-exclude = [".venv", "node_modules", ".next", "apps/web", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "repomind_agent_core",
+    "repomind_api",
+    "repomind_code_intelligence",
+    "repomind_core",
+    "repomind_evaluation",
+    "repomind_retrieval",
+    "repomind_workers",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "ASYNC230"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+exclude = ["^apps/web/", "^docs/", "^scripts/"]
+
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
+disallow_any_unimported = false
+disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+module = ["repomind_workers.celery_app"]
+disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_untyped_calls = false
+disallow_any_unimported = false
+disallow_any_expr = false
+disallow_any_generics = false
+warn_return_any = false
+check_untyped_defs = false
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra"
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

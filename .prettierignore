@@ -1,0 +1,22 @@
+# Generated or third-party content
+node_modules/
+.next/
+out/
+coverage/
+dist/
+build/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+package-lock.json
+uv.lock
+
+# Hand-authored product specification
+docs/
+
+# Local runtime data
+.env
+.env.*
+!.env.example
+*.log

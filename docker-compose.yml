@@ -1,0 +1,146 @@
+name: repomind
+
+x-python-base: &python-base
+  build:
+    context: .
+    dockerfile: infrastructure/docker/python.Dockerfile
+  image: repomind-python:local
+  restart: unless-stopped
+  environment: &python-environment
+    REPOMIND_ENVIRONMENT: ${REPOMIND_ENVIRONMENT:-development}
+    REPOMIND_AUTH_SECRET_KEY: ${REPOMIND_AUTH_SECRET_KEY:-}
+    REPOMIND_LOG_LEVEL: ${REPOMIND_LOG_LEVEL:-INFO}
+    REPOMIND_LOG_JSON: ${REPOMIND_LOG_JSON:-false}
+    REPOMIND_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-repomind}:${POSTGRES_PASSWORD:-repomind_local_dev}@db:5432/${POSTGRES_DB:-repomind}
+    REPOMIND_REDIS_URL: redis://redis:6379/0
+    REPOMIND_CORS_ORIGINS: '${REPOMIND_CORS_ORIGINS:-["http://localhost:3000","http://127.0.0.1:3000"]}'
+    REPOMIND_DB_POOL_SIZE: ${REPOMIND_DB_POOL_SIZE:-5}
+    REPOMIND_DB_MAX_OVERFLOW: ${REPOMIND_DB_MAX_OVERFLOW:-10}
+    REPOMIND_HEALTH_CHECK_TIMEOUT_SECONDS: ${REPOMIND_HEALTH_CHECK_TIMEOUT_SECONDS:-2}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-repomind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-repomind_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-repomind}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    <<: *python-base
+    restart: "no"
+    command: ["alembic", "-c", "apps/api/alembic.ini", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *python-base
+    command: ["uvicorn", "repomind_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  worker:
+    <<: *python-base
+    command:
+      [
+        "celery",
+        "-A",
+        "repomind_workers.celery_app:celery_app",
+        "worker",
+        "--loglevel=INFO",
+        "--concurrency=1",
+      ]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "celery -A repomind_workers.celery_app:celery_app inspect ping --timeout 5 >/dev/null 2>&1",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}"
+    image: repomind-web:local
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  postgres_data:

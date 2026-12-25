@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-workers"
+version = "0.1.0"
+description = "RepoMind Celery worker entrypoints. No product tasks are implemented yet."
+requires-python = ">=3.12"
+dependencies = [
+    "celery[redis]>=5.5.0",
+    "repomind-core",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_workers"]

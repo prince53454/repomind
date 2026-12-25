@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-evaluation"
+version = "0.1.0"
+description = "Foundation namespace for RepoMind evaluation datasets and harnesses. No evaluation logic is implemented yet."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-llm",
+    "repomind-retrieval",
+    "repomind-context-engine",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_evaluation"]

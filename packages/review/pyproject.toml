@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repomind-review"
+version = "0.1.0"
+description = "RepoMind code review and security analysis agents."
+requires-python = ">=3.12"
+dependencies = [
+    "repomind-llm",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["repomind_review"]
