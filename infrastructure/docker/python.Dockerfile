@@ -22,7 +22,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 repomind \
-    && useradd --system --uid 10001 --gid repomind --create-home repomind
+    && useradd --system --uid 10001 --gid repomind --create-home repomind \
+    && mkdir -p /var/lib/repomind/repos \
+    && chown -R repomind:repomind /var/lib/repomind
 WORKDIR /app
 COPY --from=builder --chown=repomind:repomind /app /app
 USER repomind

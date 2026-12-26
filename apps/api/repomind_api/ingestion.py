@@ -43,13 +43,15 @@ from repomind_api.models import (
 # Constants and safety limits
 # ---------------------------------------------------------------------------
 
-MAX_REPO_SIZE_BYTES = 1 * 1024 * 1024 * 1024  # 1 GiB
+MAX_REPO_SIZE_BYTES = int(
+    os.environ.get("REPOMIND_MAX_REPO_SIZE_BYTES", str(4 * 1024 * 1024 * 1024))
+)  # 4 GiB by default so heavy repositories can be ingested
 MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024  # 10 MiB
 MAX_INDEX_FILE_BYTES = 2 * 1024 * 1024  # 2 MiB of text per indexed file
-CLONE_TIMEOUT_SECONDS = 600
+CLONE_TIMEOUT_SECONDS = 900
 FETCH_TIMEOUT_SECONDS = 300
-CHUNK_FILE_BATCH_SIZE = 25
-DB_INSERT_BATCH_SIZE = 100
+CHUNK_FILE_BATCH_SIZE = 40
+DB_INSERT_BATCH_SIZE = 400
 ALLOWED_SYMBOL_KINDS = {"class", "function", "method", "type", "struct", "variable"}
 ALLOWED_DEPENDENCY_TYPES = {"calls", "imports", "inherits", "references"}
 SKIP_INDEX_NAMES = {
@@ -439,9 +441,8 @@ def is_indexable_path(path: str) -> bool:
     return not lowered.endswith(SKIP_INDEX_SUFFIXES)
 
 
-def load_indexable_files(dest: Path, entries: list[FileEntry]) -> list[tuple[str, str]]:
-    """Read tracked text files for indexing. Skips large, binary and generated files."""
-    pairs: list[tuple[str, str]] = []
+def iter_indexable_files(dest: Path, entries: list[FileEntry]) -> Iterable[tuple[str, str]]:
+    """Yield tracked text files one at a time for memory-bounded indexing."""
     for entry in entries:
         if entry.size_bytes > MAX_INDEX_FILE_BYTES or not is_indexable_path(entry.path):
             continue
@@ -454,8 +455,12 @@ def load_indexable_files(dest: Path, entries: list[FileEntry]) -> list[tuple[str
             continue
         if b"\x00" in raw:
             continue
-        pairs.append((entry.path, raw.decode("utf-8", errors="replace")))
-    return pairs
+        yield entry.path, raw.decode("utf-8", errors="replace")
+
+
+def load_indexable_files(dest: Path, entries: list[FileEntry]) -> list[tuple[str, str]]:
+    """Read tracked text files for indexing. Skips large, binary and generated files."""
+    return list(iter_indexable_files(dest, entries))
 
 
 SymbolRow = tuple[uuid.UUID, uuid.UUID | None, str, str, int | None, int | None]
@@ -476,13 +481,19 @@ ChunkRow = tuple[
 ]
 
 
+def _build_graph_rows_for_entries(
+    dest: Path, entries: list[FileEntry], file_id_map: dict[str, uuid.UUID]
+) -> tuple[list[SymbolRow], list[DependencyRow]]:
+    return build_graph_rows(iter_indexable_files(dest, entries), file_id_map)
+
+
 def build_graph_rows(
-    text_pairs: list[tuple[str, str]], file_id_map: dict[str, uuid.UUID]
+    text_pairs: Iterable[tuple[str, str]], file_id_map: dict[str, uuid.UUID]
 ) -> tuple[list[SymbolRow], list[DependencyRow]]:
     """Build the dependency graph and convert it to database row tuples."""
     from repomind_code_intelligence.graph import build_graph
 
-    graph = build_graph(list(text_pairs))
+    graph = build_graph(text_pairs)
     node_to_symbol: dict[str, uuid.UUID] = {}
     symbol_rows: list[SymbolRow] = []
     for node_id, node in graph.nodes.items():
@@ -718,7 +729,10 @@ def changed_files(repo_path: Path, old_sha: str, new_sha: str) -> list[str]:
 @dataclass
 class IngestionConfig:
     storage_root: Path = field(
-        default_factory=lambda: Path(tempfile.gettempdir()) / "repomind-repos"
+        default_factory=lambda: Path(
+            os.environ.get("REPOMIND_REPO_STORAGE_ROOT")
+            or str(Path(tempfile.gettempdir()) / "repomind-repos")
+        )
     )
     max_attempts: int = 3
 
@@ -829,9 +843,27 @@ class IngestionEngine:
                     self.session.add(rc)
                     await self.session.flush()
 
-            # Replace file list for this commit
+            # Replace indexed data for this commit. Delete dependents in
+            # dependency order so PostgreSQL never has to cascade-delete
+            # through the large symbol/chunk/dependency tables row by row.
             from sqlalchemy import delete
 
+            await self.session.execute(
+                delete(Embedding).where(
+                    Embedding.chunk_id.in_(
+                        select(CodeChunk.id).where(CodeChunk.repository_id == job.repository_id)
+                    )
+                )
+            )
+            await self.session.execute(
+                delete(CodeDependency).where(CodeDependency.repository_id == job.repository_id)
+            )
+            await self.session.execute(
+                delete(CodeChunk).where(CodeChunk.repository_id == job.repository_id)
+            )
+            await self.session.execute(
+                delete(CodeSymbol).where(CodeSymbol.repository_id == job.repository_id)
+            )
             await self.session.execute(
                 delete(RepositoryFile).where(RepositoryFile.repository_id == job.repository_id)
             )
@@ -919,11 +951,9 @@ class IngestionEngine:
         )
         await asyncio.sleep(0)
 
-        text_pairs = await asyncio.to_thread(load_indexable_files, dest, entries)
         symbol_rows, dependency_rows = await asyncio.to_thread(
-            build_graph_rows, text_pairs, file_id_map
+            _build_graph_rows_for_entries, dest, entries, file_id_map
         )
-        del text_pairs
 
         symbol_batch: list[CodeSymbol] = []
         for symbol_id, file_id, name, kind, start_line, end_line in symbol_rows:
@@ -939,7 +969,7 @@ class IngestionEngine:
                     end_line=end_line,
                 )
             )
-            if len(symbol_batch) >= 500:
+            if len(symbol_batch) >= 1000:
                 self.session.add_all(symbol_batch)
                 await self.session.flush()
                 symbol_batch = []
@@ -961,7 +991,7 @@ class IngestionEngine:
                     dependency_type=dep_type,
                 )
             )
-            if len(dependency_batch) >= 500:
+            if len(dependency_batch) >= 1000:
                 self.session.add_all(dependency_batch)
                 await self.session.flush()
                 dependency_batch = []

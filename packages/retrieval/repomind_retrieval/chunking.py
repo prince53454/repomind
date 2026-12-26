@@ -150,7 +150,11 @@ def chunk_repository(
 ) -> list[CodeChunk]:
     all_chunks: list[CodeChunk] = []
     for path, source in files:
-        all_chunks.extend(
-            chunk_file(path, source, repository_id=repository_id, commit_sha=commit_sha)
-        )
+        # Skip one pathological file instead of failing the whole repository.
+        try:
+            all_chunks.extend(
+                chunk_file(path, source, repository_id=repository_id, commit_sha=commit_sha)
+            )
+        except Exception:
+            continue
     return all_chunks

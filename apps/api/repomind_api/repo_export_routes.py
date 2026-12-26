@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
-import io
+import asyncio
 import json
 import os
+import tempfile
 import urllib.request
 import uuid
 import zipfile
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from repomind_api.auth import CurrentUser
 from repomind_api.authorization import require_organization_membership
@@ -54,6 +57,27 @@ def _github_request(
         return result if isinstance(result, dict) else {}
 
 
+def _build_archive(repository_id: uuid.UUID, paths: list[str]) -> Path:
+    """Write a zip of the stored repository to disk and return its path."""
+    storage_root = IngestionConfig().storage_root
+    with tempfile.NamedTemporaryFile(
+        prefix=f"repomind-{repository_id}-", suffix=".zip", delete=False
+    ) as handle:
+        tmp_path = Path(handle.name)
+    try:
+        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for rel_path in paths:
+                path = storage_root / str(repository_id) / rel_path
+                if path.is_file() and not path.is_symlink():
+                    archive.write(path, rel_path)
+                else:
+                    archive.writestr(rel_path, "")
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return tmp_path
+
+
 async def _resolve_repository(
     db: AsyncSession, repository_id: uuid.UUID, organization_id: uuid.UUID
 ) -> Repository:
@@ -72,29 +96,21 @@ async def download_repository(
     user: CurrentUser,
     db: DbSession,
     organization_id: uuid.UUID,
-) -> StreamingResponse:
+) -> FileResponse:
     await require_organization_membership(db, user, organization_id, "viewer")
     repository = await _resolve_repository(db, repository_id, organization_id)
-    files = list(
+    paths = list(
         await db.scalars(
-            select(RepositoryFile).where(RepositoryFile.repository_id == repository_id)
+            select(RepositoryFile.path).where(RepositoryFile.repository_id == repository_id)
         )
     )
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        storage_root = IngestionConfig().storage_root
-        for item in files:
-            path = storage_root / str(repository.id) / item.path
-            try:
-                content = path.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                content = ""
-            archive.writestr(item.path, content)
-    buffer.seek(0)
-    return StreamingResponse(
-        buffer,
+    # Build the archive on disk, not in RAM, so huge repositories stay bounded.
+    tmp_path = await asyncio.to_thread(_build_archive, repository.id, paths)
+    return FileResponse(
+        tmp_path,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{repository.name}.zip"'},
+        filename=f"{repository.name}.zip",
+        background=BackgroundTask(tmp_path.unlink, missing_ok=True),
     )
 
 

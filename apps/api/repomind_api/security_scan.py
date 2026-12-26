@@ -254,7 +254,12 @@ def scan_chunks(chunks: list[object]) -> list[FindingDraft]:
         if not content:
             continue
         file_obj = getattr(chunk, "file", None)
-        file_path = str(getattr(file_obj, "path", "") or getattr(chunk, "symbol_name", "") or "")
+        file_path = str(
+            getattr(chunk, "file_path", None)
+            or getattr(file_obj, "path", "")
+            or getattr(chunk, "symbol_name", "")
+            or ""
+        )
         if _should_skip_path(file_path):
             continue
         file_id = getattr(chunk, "file_id", None)

@@ -60,17 +60,19 @@ def detect_language_safe(path: str) -> str | None:
 
 
 def _collect_errors(node: Any, out: list[SourceRange]) -> None:
-    if node.type == "ERROR" or node.is_missing:
-        out.append(
-            SourceRange(
-                start_line=node.start_point[0] + 1,
-                start_column=node.start_point[1],
-                end_line=node.end_point[0] + 1,
-                end_column=node.end_point[1],
+    stack: list[Any] = [node]
+    while stack:
+        current = stack.pop()
+        if current.type == "ERROR" or current.is_missing:
+            out.append(
+                SourceRange(
+                    start_line=current.start_point[0] + 1,
+                    start_column=current.start_point[1],
+                    end_line=current.end_point[0] + 1,
+                    end_column=current.end_point[1],
+                )
             )
-        )
-    for child in node.children:
-        _collect_errors(child, out)
+        stack.extend(reversed(current.children))
 
 
 def node_text(node: Any, source: bytes) -> str:

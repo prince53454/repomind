@@ -24,7 +24,27 @@ from repomind_core.logging import get_logger
 
 logger = get_logger("repomind.api.job_runner")
 
-STALE_JOB_AFTER = timedelta(minutes=30)
+STALE_JOB_AFTER = timedelta(minutes=120)
+INGESTION_JOB_TIMEOUT_SECONDS = 5400
+STALE_RECOVERY_INTERVAL = timedelta(minutes=2)
+
+
+async def requeue_orphaned_jobs(session_factory: async_sessionmaker[AsyncSession]) -> int:
+    """Return jobs left in ``running`` by a previous process to the queue.
+
+    Called once when the API starts, before the worker claims new jobs. A job
+    that is still ``running`` at startup belonged to the process that exited,
+    so it must not block the queue.
+    """
+
+    async with session_factory() as session:
+        result = await session.execute(
+            update(IngestionJob)
+            .where(IngestionJob.status == "running")
+            .values(status="queued", error_message=None, finished_at=None)
+        )
+        await session.commit()
+        return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
 
 async def recover_stale_jobs(session_factory: async_sessionmaker[AsyncSession]) -> int:
@@ -81,7 +101,15 @@ async def process_job(session_factory: async_sessionmaker[AsyncSession], job_id:
                 status="running",
                 payload={"repository_id": str(job.repository_id), "branch": job.branch},
             )
-            await engine.run_job(job_id, clone_url=clone_url)
+            try:
+                await asyncio.wait_for(
+                    engine.run_job(job_id, clone_url=clone_url),
+                    timeout=INGESTION_JOB_TIMEOUT_SECONDS,
+                )
+            except TimeoutError as exc:
+                raise IngestionError(
+                    f"Ingestion job timed out after {INGESTION_JOB_TIMEOUT_SECONDS} seconds"
+                ) from exc
             await session.commit()
             await emit_event(
                 mission_id,
@@ -153,11 +181,18 @@ async def ingestion_worker_loop(
     """Continuously process queued ingestion jobs until cancelled."""
 
     try:
+        orphaned = await requeue_orphaned_jobs(session_factory)
+        if orphaned:
+            logger.info("ingestion_orphaned_jobs_requeued", count=orphaned)
+    except Exception:
+        await asyncio.sleep(settings.ingestion_worker_poll_seconds)
+    try:
         recovered = await recover_stale_jobs(session_factory)
         if recovered:
             logger.info("ingestion_stale_jobs_recovered", count=recovered)
     except Exception:
         await asyncio.sleep(settings.ingestion_worker_poll_seconds)
+    last_recovery = datetime.now(UTC)
     while True:
         processed = False
         try:
@@ -166,6 +201,15 @@ async def ingestion_worker_loop(
             raise
         except Exception:
             logger.exception("ingestion_worker_iteration_failed")
+        now = datetime.now(UTC)
+        if now - last_recovery >= STALE_RECOVERY_INTERVAL:
+            last_recovery = now
+            try:
+                recovered = await recover_stale_jobs(session_factory)
+                if recovered:
+                    logger.info("ingestion_stale_jobs_recovered", count=recovered)
+            except Exception:
+                logger.exception("ingestion_stale_recovery_failed")
         await asyncio.sleep(settings.ingestion_worker_poll_seconds if not processed else 0.05)
 
 

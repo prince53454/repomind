@@ -17,6 +17,7 @@ x-python-base: &python-base
     REPOMIND_DB_POOL_SIZE: ${REPOMIND_DB_POOL_SIZE:-5}
     REPOMIND_DB_MAX_OVERFLOW: ${REPOMIND_DB_MAX_OVERFLOW:-10}
     REPOMIND_HEALTH_CHECK_TIMEOUT_SECONDS: ${REPOMIND_HEALTH_CHECK_TIMEOUT_SECONDS:-2}
+    REPOMIND_REPO_STORAGE_ROOT: ${REPOMIND_REPO_STORAGE_ROOT:-/var/lib/repomind/repos}
 
 services:
   db:
@@ -62,6 +63,8 @@ services:
     command: ["uvicorn", "repomind_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "${API_PORT:-8000}:8000"
+    volumes:
+      - repo_storage:/var/lib/repomind/repos
     depends_on:
       db:
         condition: service_healthy
@@ -144,3 +147,4 @@ services:
 
 volumes:
   postgres_data:
+  repo_storage:

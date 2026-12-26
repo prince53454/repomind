@@ -336,6 +336,7 @@ class CodeDependency(Base):
     __table_args__ = (
         Index("ix_code_dependencies_repository_id", "repository_id"),
         Index("ix_code_dependencies_source_symbol_id", "source_symbol_id"),
+        Index("ix_code_dependencies_target_symbol_id", "target_symbol_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -360,6 +361,7 @@ class CodeChunk(Base):
     __table_args__ = (
         Index("ix_code_chunks_repository_id", "repository_id"),
         Index("ix_code_chunks_file_id", "file_id"),
+        Index("ix_code_chunks_parent_symbol_id", "parent_symbol_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

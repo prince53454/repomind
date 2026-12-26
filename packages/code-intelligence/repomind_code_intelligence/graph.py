@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
 from .extractors import extract_file
-from .types import ParseResult, Symbol
 
 
 @dataclass
@@ -209,25 +209,32 @@ class DependencyGraph:
         }
 
 
-def build_graph(files: list[tuple[str, str | bytes]]) -> DependencyGraph:
-    """Build a dependency graph from (path, source) pairs."""
+CallRecord = tuple[str, str, str, bool]
+
+
+def build_graph(files: Iterable[tuple[str, str | bytes]]) -> DependencyGraph:
+    """Build a dependency graph from (path, source) pairs.
+
+    Files are read lazily and source text and parse results are dropped after
+    each file, so very large repositories stay inside a bounded memory budget.
+    Only compact symbol/call records are kept for the resolution pass.
+    """
     graph = DependencyGraph()
-    parsed: list[tuple[str, ParseResult]] = []
-    source_by_path: dict[str, str] = {}
-    file_symbols: dict[str, dict[str, Symbol]] = {}
-    global_symbols: dict[str, tuple[str, Symbol]] = {}
+    call_records: list[CallRecord] = []
+    inheritance_records: list[tuple[str, str]] = []
+    # path -> local symbol name -> qualified name
+    file_symbol_names: dict[str, dict[str, str]] = {}
+    # symbol name -> (path, qualified name, kind)
+    global_symbols: dict[str, tuple[str, str, str]] = {}
     classes_by_name: dict[str, str] = {}
     for path, source in files:
-        result = extract_file(path, source)
+        # One pathological or generated file must never fail the whole repository.
+        try:
+            result = extract_file(path, source)
+        except Exception:
+            continue
         if result is None:
             continue
-        parsed.append((path, result))
-        if path not in source_by_path:
-            source_by_path[path] = (
-                source.decode("utf-8", errors="replace")
-                if isinstance(source, (bytes, bytearray))
-                else str(source)
-            )
         # file node
         file_id = f"file:{path}"
         graph.add_node(
@@ -247,6 +254,7 @@ def build_graph(files: list[tuple[str, str | bytes]]) -> DependencyGraph:
         )
         graph.add_edge(GraphEdge(source=file_id, target=module_id, kind="contains", confirmed=True))
 
+        local_names = file_symbol_names.setdefault(path, {})
         for sym in result.symbols:
             sym_id = f"symbol:{path}:{sym.qualified_name}"
             graph.add_node(
@@ -263,8 +271,8 @@ def build_graph(files: list[tuple[str, str | bytes]]) -> DependencyGraph:
             graph.add_edge(
                 GraphEdge(source=module_id, target=sym_id, kind="contains", confirmed=True)
             )
-            file_symbols.setdefault(path, {}).setdefault(sym.name, sym)
-            global_symbols.setdefault(sym.name, (path, sym))
+            local_names.setdefault(sym.name, sym.qualified_name)
+            global_symbols.setdefault(sym.name, (path, sym.qualified_name, sym.kind))
             if sym.kind in {"class", "type", "struct"}:
                 classes_by_name.setdefault(sym.name, sym_id)
 
@@ -283,65 +291,107 @@ def build_graph(files: list[tuple[str, str | bytes]]) -> DependencyGraph:
                 GraphEdge(source=module_id, target=target_id, kind="imports", confirmed=True)
             )
 
-    # Resolve calls after all symbols are indexed.
-    for path, result in parsed:
-        file_symbol_map = file_symbols.get(path, {})
         for call in result.calls:
-            caller_id = f"symbol:{path}:{call.caller}"
-            local = file_symbol_map.get(call.callee)
-            callee_path: str | None
-            if local is not None:
-                callee_path = path
-                symbol: Symbol | None = local
+            call_records.append((path, call.caller, call.callee, call.resolved))
+
+        source_text = (
+            source.decode("utf-8", errors="replace")
+            if isinstance(source, (bytes, bytearray))
+            else str(source)
+        )
+        _collect_inheritance_records(path, source_text, graph, inheritance_records)
+
+    # Resolve calls after all symbols are indexed.
+    for path, caller, callee, resolved in call_records:
+        caller_id = f"symbol:{path}:{caller}"
+        local_qname = file_symbol_names.get(path, {}).get(callee)
+        callee_path: str | None
+        callee_qname: str | None
+        callee_kind: str | None
+        if local_qname is not None:
+            callee_path = path
+            callee_qname = local_qname
+            callee_kind = None
+        else:
+            resolved_symbol = global_symbols.get(callee)
+            if resolved_symbol is not None:
+                callee_path, callee_qname, callee_kind = resolved_symbol
             else:
-                resolved = global_symbols.get(call.callee)
-                if resolved is not None:
-                    callee_path, symbol = resolved
-                else:
-                    callee_path, symbol = None, None
-            if symbol is not None and callee_path is not None:
-                callee_id = f"symbol:{callee_path}:{symbol.qualified_name}"
-                if callee_id in graph.nodes:
-                    graph.add_edge(
-                        GraphEdge(
-                            source=caller_id,
-                            target=callee_id,
-                            kind="calls",
-                            confirmed=call.resolved,
-                        )
+                callee_path, callee_qname, callee_kind = None, None, None
+        if callee_qname is not None and callee_path is not None:
+            callee_id = f"symbol:{callee_path}:{callee_qname}"
+            if callee_id in graph.nodes:
+                graph.add_edge(
+                    GraphEdge(
+                        source=caller_id,
+                        target=callee_id,
+                        kind="calls",
+                        confirmed=resolved,
                     )
-                else:
-                    graph.add_node(
-                        GraphNode(
-                            id=callee_id,
-                            kind=symbol.kind,
-                            name=symbol.name,
-                            file_path=callee_path,
-                            confirmed=False,
-                        )
-                    )
-                    graph.add_edge(
-                        GraphEdge(source=caller_id, target=callee_id, kind="calls", confirmed=False)
-                    )
+                )
             else:
-                # unresolved call -> inferred node
-                callee_id = f"symbol:unresolved:{call.callee}"
-                if callee_id not in graph.nodes:
-                    graph.add_node(
-                        GraphNode(id=callee_id, kind="function", name=call.callee, confirmed=False)
+                graph.add_node(
+                    GraphNode(
+                        id=callee_id,
+                        kind=callee_kind or "function",
+                        name=callee,
+                        file_path=callee_path,
+                        confirmed=False,
                     )
+                )
                 graph.add_edge(
                     GraphEdge(source=caller_id, target=callee_id, kind="calls", confirmed=False)
                 )
+        else:
+            # unresolved call -> inferred node
+            callee_id = f"symbol:unresolved:{callee}"
+            if callee_id not in graph.nodes:
+                graph.add_node(
+                    GraphNode(id=callee_id, kind="function", name=callee, confirmed=False)
+                )
+            graph.add_edge(
+                GraphEdge(source=caller_id, target=callee_id, kind="calls", confirmed=False)
+            )
 
-    # Inheritance detection via source text, using the prebuilt class index.
-    for path, _result in parsed:
-        source_text = source_by_path.get(path)
-        if source_text is None:
-            continue
-        _detect_inheritance(path, source_text, graph, classes_by_name)
+    # Inheritance detection using the prebuilt class index.
+    for src_id, parent in inheritance_records:
+        tgt_id = classes_by_name.get(parent)
+        if tgt_id is None:
+            tgt_id = f"symbol:unresolved:{parent}"
+            if tgt_id not in graph.nodes:
+                graph.add_node(GraphNode(id=tgt_id, kind="class", name=parent, confirmed=False))
+        graph.add_edge(GraphEdge(source=src_id, target=tgt_id, kind="inherits", confirmed=True))
 
     return graph
+
+
+def _collect_inheritance_records(
+    path: str,
+    source: str,
+    graph: DependencyGraph,
+    records: list[tuple[str, str]],
+) -> None:
+    import re
+
+    # Python: class Foo(Bar, Baz):
+    for m in re.finditer(r"class\s+(\w+)\s*\(([^)]*)\)", source):
+        src_id = f"symbol:{path}:{m.group(1)}"
+        if src_id not in graph.nodes:
+            continue
+        for parent in [p.strip() for p in m.group(2).split(",") if p.strip()]:
+            records.append((src_id, parent))
+
+    # JS/TS/Java: class Foo extends Bar
+    for m in re.finditer(r"class\s+(\w+)\s+extends\s+(\w+)", source):
+        src_id = f"symbol:{path}:{m.group(1)}"
+        if src_id in graph.nodes:
+            records.append((src_id, m.group(2)))
+
+    # C++: class Foo : public Bar
+    for m in re.finditer(r"class\s+(\w+)\s*:\s*(?:public|private|protected)?\s*(\w+)", source):
+        src_id = f"symbol:{path}:{m.group(1)}"
+        if src_id in graph.nodes:
+            records.append((src_id, m.group(2)))
 
 
 def _inheritance_target(

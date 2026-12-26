@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from repomind_api.auth import CurrentUser
 from repomind_api.authorization import (
@@ -25,9 +26,48 @@ from repomind_api.models import (
     SecurityFinding,
     Workspace,
 )
-from repomind_api.security_scan import scan_chunks, severity_counts
+from repomind_api.security_scan import MAX_FINDINGS, FindingDraft, scan_chunks, severity_counts
 
 router = APIRouter(tags=["security"])
+
+_SCAN_BATCH_SIZE = 500
+
+
+async def _scan_repository_chunks(
+    db: AsyncSession, repository_id: uuid.UUID
+) -> tuple[list[FindingDraft], int]:
+    """Scan chunks in keyset batches so memory stays bounded on huge repositories."""
+    drafts: list[FindingDraft] = []
+    scanned = 0
+    last_id: uuid.UUID | None = None
+    while len(drafts) < MAX_FINDINGS:
+        statement = (
+            select(CodeChunk, RepositoryFile.path)
+            .outerjoin(RepositoryFile, RepositoryFile.id == CodeChunk.file_id)
+            .where(CodeChunk.repository_id == repository_id)
+            .order_by(CodeChunk.id)
+            .limit(_SCAN_BATCH_SIZE)
+        )
+        if last_id is not None:
+            statement = statement.where(CodeChunk.id > last_id)
+        rows = (await db.execute(statement)).all()
+        if not rows:
+            break
+        last_id = rows[-1][0].id
+        batch: list[object] = [
+            SimpleNamespace(
+                content=chunk.content,
+                file_id=chunk.file_id,
+                start_line=chunk.start_line,
+                language=chunk.language,
+                symbol_name=chunk.symbol_name,
+                file_path=path,
+            )
+            for chunk, path in rows
+        ]
+        scanned += len(batch)
+        drafts.extend(await asyncio.to_thread(scan_chunks, batch))
+    return drafts[:MAX_FINDINGS], scanned
 
 
 class SecurityFindingResponse(BaseModel):
@@ -100,22 +140,23 @@ async def run_security_scan(
     resolved_keys = {
         (f.title, f.file_id, f.description) for f in previous if f.status == "resolved"
     }
-    chunks = list(
-        await db.scalars(
-            select(CodeChunk)
+    total_chunks = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(CodeChunk)
             .where(CodeChunk.repository_id == repository.id)
-            .options(selectinload(CodeChunk.file))
         )
+        or 0
     )
     mission_id = repository.id
     await emit_event(
         mission_id,
         "repository.scan_started",
-        f"Security scan started on {len(chunks)} chunks",
+        f"Security scan started on {total_chunks} chunks",
         status="running",
         payload={"repository_id": str(repository.id)},
     )
-    drafts = await asyncio.to_thread(scan_chunks, list(chunks))
+    drafts, scanned_chunks = await _scan_repository_chunks(db, repository.id)
 
     await db.execute(delete(SecurityFinding).where(SecurityFinding.repository_id == repository.id))
     created = 0
@@ -152,11 +193,11 @@ async def run_security_scan(
         "repository.scan_completed",
         f"Security scan completed: {created} findings",
         status="completed",
-        payload={"scanned_chunks": len(chunks), "findings_created": created},
+        payload={"scanned_chunks": scanned_chunks, "findings_created": created},
     )
     return SecurityScanResponse(
         repository_id=repository.id,
-        scanned_chunks=len(chunks),
+        scanned_chunks=scanned_chunks,
         findings_created=created,
         by_severity=severity_counts(
             [d for d in drafts if (d.title, d.file_id, d.description) not in resolved_keys]

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -34,7 +33,7 @@ from repomind_api.models import (
     UsageRecord,
     Workspace,
 )
-from repomind_api.retrieval_routes import _chunk_key, load_search_index
+from repomind_api.retrieval_routes import search_repository
 
 router = APIRouter(tags=["insights"])
 
@@ -74,22 +73,20 @@ class EvidenceHit(BaseModel):
 async def gather_evidence(
     db: AsyncSession, repository_id: uuid.UUID, query: str, limit: int = 8
 ) -> list[EvidenceHit]:
-    searcher, id_map = await load_search_index(db, repository_id)
     try:
-        results = await asyncio.to_thread(searcher.search, query, top_k=limit)
+        results = await search_repository(db, repository_id, query, top_k=limit)
     except Exception:
         return []
     hits: list[EvidenceHit] = []
     for result in results:
-        chunk = result.chunk
-        lines = [line.strip() for line in chunk.content.splitlines() if line.strip()]
+        lines = [line.strip() for line in result.content.splitlines() if line.strip()]
         hits.append(
             EvidenceHit(
-                chunk_id=id_map.get(_chunk_key(chunk)),
-                file_path=chunk.file_path or "",
-                symbol_name=chunk.symbol_name,
-                start_line=chunk.start_line,
-                end_line=chunk.end_line,
+                chunk_id=result.chunk_id,
+                file_path=result.file_path or "",
+                symbol_name=result.symbol_name,
+                start_line=result.start_line,
+                end_line=result.end_line,
                 score=round(float(result.score), 4),
                 snippet="\n".join(lines[:4])[:400],
             )
