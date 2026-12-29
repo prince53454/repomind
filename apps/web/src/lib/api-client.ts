@@ -617,10 +617,27 @@ export const api = {
   markAllNotificationsRead: (orgId: string) =>
     apiFetch<any>(`/api/v1/organizations/${orgId}/notifications/read-all`, { method: "POST" }),
 
-  downloadRepository: (orgId: string, repoId: string) =>
-    fetch(`${apiUrl(`/api/v1/repositories/${repoId}/download?organization_id=${orgId}`)}`, {
-      credentials: "include",
-    }),
+  downloadRepository: async (orgId: string, repoId: string) => {
+    let token = accessToken;
+    if (!token) token = await refreshSession();
+    const url = apiUrl(
+      `/api/v1/repositories/${repoId}/download?organization_id=${orgId}`,
+    );
+    const request = (access: string | null) =>
+      fetch(url, {
+        credentials: "include",
+        headers: access ? { Authorization: `Bearer ${access}` } : {},
+      });
+    let response = await request(token);
+    if (response.status === 401) {
+      token = await refreshSession();
+      if (token) response = await request(token);
+    }
+    if (!response.ok) {
+      throw new ApiError(response.status, await readErrorMessage(response));
+    }
+    return response;
+  },
   publishToGitHub: (orgId: string, repoId: string, payload: Record<string, unknown>) =>
     apiFetch<any>(`/api/v1/repositories/${repoId}/publish/github?organization_id=${orgId}`, {
       method: "POST",
