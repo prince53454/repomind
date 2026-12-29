@@ -51,6 +51,7 @@ def _run_database_migrations() -> None:
         timeout=300,
     )
 
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the API app with settings-driven logging, CORS and health checks."""
 
