@@ -78,14 +78,23 @@ async def upload_repository_zip(
                     if count > MAX_ARCHIVE_FILES:
                         raise HTTPException(status_code=413, detail="ZIP contains too many files")
                     relative = PurePosixPath(item.filename.replace("\\", "/"))
-                    if relative.is_absolute() or any(\n                        part in {"", ".", ".."} for part in relative.parts\n                    ):
-                        raise HTTPException(\n                            status_code=400, detail="ZIP contains an unsafe file path"\n                        )
+                    if relative.is_absolute() or any(
+                        part in {"", ".", ".."} for part in relative.parts
+                    ):
+                        raise HTTPException(
+                            status_code=400, detail="ZIP contains an unsafe file path"
+                        )
                     mode = (item.external_attr >> 16) & 0xFFFF
                     if mode and (mode & 0o170000) not in {0, 0o100000, 0o040000}:
-                        raise HTTPException(\n                            status_code=400,\n                            detail="ZIP contains a link or special file",\n                        )
+                        raise HTTPException(
+                            status_code=400,
+                            detail="ZIP contains a link or special file",
+                        )
                     total += item.file_size
                     if total > MAX_EXTRACTED_BYTES:
-                        raise HTTPException(\n                            status_code=413, detail="Uncompressed ZIP exceeds 500 MB"\n                        )
+                        raise HTTPException(
+                            status_code=413, detail="Uncompressed ZIP exceeds 500 MB"
+                        )
                     destination = root.joinpath(*relative.parts)
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     with zipped.open(item) as source, destination.open("wb") as target:
@@ -103,7 +112,10 @@ async def upload_repository_zip(
         run_git(["git", "add", "-A"], cwd=source_root, timeout=120)
         run_git(
             [
-                "git",\n                "-c",\n                "user.name=RepoMind Import",\n                "-c",
+                "git",
+                "-c",
+                "user.name=RepoMind Import",
+                "-c",
                 "user.email=import@repomind.local", "commit", "--allow-empty",
                 "-m", "Import uploaded repository",
             ],
