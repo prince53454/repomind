@@ -272,7 +272,7 @@ export function RepositoriesView() {
                 value={cloneUrl}
                 onChange={(event) => setCloneUrl(event.target.value)}
                 placeholder="https://github.com/owner/repo"
-                required
+                disabled={!!archive}
               />
             </div>
           </div>
