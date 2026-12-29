@@ -45,16 +45,13 @@ async function waitForIngestion(
 
 export function RepositoriesView() {
   const { isLoading: authLoading, isAuthenticated, user } = useAuth();
-  const orgsState = useAsync<Organization[]>(
-    () => {
-      if (authLoading) return Promise.resolve([]);
-      if (!isAuthenticated) {
-        return Promise.reject(new Error("Sign in to load organizations."));
-      }
-      return api.organizations();
-    },
-    [authLoading, isAuthenticated, user?.id],
-  );
+  const orgsState = useAsync<Organization[]>(() => {
+    if (authLoading) return Promise.resolve([]);
+    if (!isAuthenticated) {
+      return Promise.reject(new Error("Sign in to load organizations."));
+    }
+    return api.organizations();
+  }, [authLoading, isAuthenticated, user?.id]);
   const [orgId, setOrgId] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
