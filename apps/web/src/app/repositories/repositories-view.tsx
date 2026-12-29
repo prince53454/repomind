@@ -48,7 +48,9 @@ export function RepositoriesView() {
   const orgsState = useAsync<Organization[]>(
     () => {
       if (authLoading) return Promise.resolve([]);
-      if (!isAuthenticated) return Promise.reject(new Error("Sign in to load organizations."));
+      if (!isAuthenticated) {
+        return Promise.reject(new Error("Sign in to load organizations."));
+      }
       return api.organizations();
     },
     [authLoading, isAuthenticated, user?.id],
