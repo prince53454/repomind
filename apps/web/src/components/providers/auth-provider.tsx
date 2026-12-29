@@ -99,10 +99,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const result = await apiFetch<{ access_token: string; csrf_token: string; user: AuthUser }>("/api/v1/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
+    const result = await apiFetch<{
+      access_token: string;
+      csrf_token: string;
+      user: AuthUser;
+    }>(
+      "/api/v1/auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      },
+    );
     setAccessToken(result.access_token);
     syncApiAccessToken(result.access_token);
     setCsrfToken(result.csrf_token);
