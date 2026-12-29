@@ -23,7 +23,7 @@ export function apiUrl(path: string, baseUrl?: string): string {
 export function getCsrfToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.sessionStorage.getItem("repomind_csrf_token");
+    return window.localStorage.getItem("repomind_csrf_token");
   } catch {
     return null;
   }
@@ -32,8 +32,8 @@ export function getCsrfToken(): string | null {
 export function setCsrfToken(token: string | null): void {
   if (typeof window === "undefined") return;
   try {
-    if (token) window.sessionStorage.setItem("repomind_csrf_token", token);
-    else window.sessionStorage.removeItem("repomind_csrf_token");
+    if (token) window.localStorage.setItem("repomind_csrf_token", token);
+    else window.localStorage.removeItem("repomind_csrf_token");
   } catch {
     // Session storage may be unavailable in restricted browser contexts.
   }
