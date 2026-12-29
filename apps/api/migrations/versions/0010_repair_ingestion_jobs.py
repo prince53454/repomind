@@ -22,8 +22,13 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     bind = op.get_bind()
     table = Base.metadata.tables["ingestion_jobs"]
-    # Safe for both fresh databases and databases where this table already exists.
-    table.create(bind, checkfirst=True)
+    # Resolve through PostgreSQL's active search_path, not SQLAlchemy's cached
+    # default schema: RepoMind stores domain tables alongside pgvector.
+    exists = bind.execute(
+        __import__("sqlalchemy").text("SELECT to_regclass('ingestion_jobs')")
+    ).scalar()
+    if exists is None:
+        table.create(bind, checkfirst=False)
 
 
 def downgrade() -> None:
