@@ -72,25 +72,26 @@ def set_auth_cookies(
 ) -> None:
     secure = cookie_secure(settings)
     max_age = settings.auth_refresh_token_days * 24 * 60 * 60
+    same_site = "none" if secure else "lax"
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
         value=refresh_token,
         httponly=True,
         secure=secure,
-        samesite="strict",
+        samesite=same_site,
         path=REFRESH_COOKIE_PATH,
         max_age=max_age,
     )
     # Remove any cookie left on the old auth-only path before setting the root path.
     response.delete_cookie(
-        key=CSRF_COOKIE_NAME, path=REFRESH_COOKIE_PATH, secure=secure, samesite="strict"
+        key=CSRF_COOKIE_NAME, path=REFRESH_COOKIE_PATH, secure=secure, samesite=same_site
     )
     response.set_cookie(
         key=CSRF_COOKIE_NAME,
         value=csrf_token,
         httponly=False,
         secure=secure,
-        samesite="strict",
+        samesite=same_site,
         path=CSRF_COOKIE_PATH,
         max_age=max_age,
     )
@@ -98,12 +99,13 @@ def set_auth_cookies(
 
 def clear_auth_cookies(response: Any, settings: Settings) -> None:
     secure = cookie_secure(settings)
+    same_site = "none" if secure else "lax"
     response.delete_cookie(
-        key=REFRESH_COOKIE_NAME, path=REFRESH_COOKIE_PATH, secure=secure, samesite="strict"
+        key=REFRESH_COOKIE_NAME, path=REFRESH_COOKIE_PATH, secure=secure, samesite=same_site
     )
     response.delete_cookie(
-        key=CSRF_COOKIE_NAME, path=REFRESH_COOKIE_PATH, secure=secure, samesite="strict"
+        key=CSRF_COOKIE_NAME, path=REFRESH_COOKIE_PATH, secure=secure, samesite=same_site
     )
     response.delete_cookie(
-        key=CSRF_COOKIE_NAME, path=CSRF_COOKIE_PATH, secure=secure, samesite="strict"
+        key=CSRF_COOKIE_NAME, path=CSRF_COOKIE_PATH, secure=secure, samesite=same_site
     )

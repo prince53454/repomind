@@ -6,7 +6,6 @@ import { GeistSans } from "geist/font/sans";
 import { AppShell } from "@/components/layout/app-shell";
 import { CommandPaletteProvider } from "@/components/layout/command-palette-provider";
 import { AuthProvider } from "@/components/providers/auth-provider";
-import { PreviewSessionProvider } from "@/components/providers/preview-session";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -37,13 +36,11 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <ThemeProvider>
           <TooltipProvider>
             <ToastProvider>
-              <PreviewSessionProvider>
-                <AuthProvider>
-                  <CommandPaletteProvider>
-                    <AppShell>{children}</AppShell>
-                  </CommandPaletteProvider>
-                </AuthProvider>
-              </PreviewSessionProvider>
+              <AuthProvider>
+                <CommandPaletteProvider>
+                  <AppShell>{children}</AppShell>
+                </CommandPaletteProvider>
+              </AuthProvider>
             </ToastProvider>
           </TooltipProvider>
         </ThemeProvider>
