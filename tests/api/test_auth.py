@@ -76,7 +76,7 @@ def test_register_creates_ready_to_use_account(auth_client: TestClient) -> None:
 
 
 def test_login_refresh_and_logout_rotate_tokens(auth_client: TestClient) -> None:
-    register = auth_client.post(
+    auth_client.post(
         "/api/v1/auth/register",
         json={"email": "bob@example.com", "password": "strong-password-123"},
     )
@@ -146,7 +146,7 @@ def test_password_reset_revokes_sessions(auth_client: TestClient) -> None:
 
 
 def test_unauthorized_and_privilege_escalation_are_blocked(auth_client: TestClient) -> None:
-    owner_register = auth_client.post(
+    auth_client.post(
         "/api/v1/auth/register",
         json={"email": "owner@example.com", "password": "strong-password-123"},
     )
@@ -156,7 +156,7 @@ def test_unauthorized_and_privilege_escalation_are_blocked(auth_client: TestClie
     )
     owner_token = owner_login.json()["access_token"]
 
-    viewer_register = auth_client.post(
+    auth_client.post(
         "/api/v1/auth/register",
         json={"email": "viewer@example.com", "password": "strong-password-123"},
     )
