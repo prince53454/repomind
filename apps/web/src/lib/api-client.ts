@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { apiUrl, readCookie } from "./api";
+import { apiUrl, getCsrfToken, setCsrfToken } from "./api";
 
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
@@ -17,7 +17,7 @@ export async function refreshSession(): Promise<string | null> {
     refreshPromise = (async () => {
       try {
         const headers: Record<string, string> = {};
-        const csrf = readCookie("repomind_csrf");
+        const csrf = getCsrfToken();
         if (csrf) {
           headers["X-CSRF-Token"] = csrf;
         }
@@ -29,8 +29,9 @@ export async function refreshSession(): Promise<string | null> {
         if (!response.ok) {
           return null;
         }
-        const data = (await response.json()) as { access_token?: string };
+        const data = (await response.json()) as { access_token?: string; csrf_token?: string };
         accessToken = data.access_token ?? null;
+        if (data.csrf_token) setCsrfToken(data.csrf_token);
         return accessToken;
       } catch {
         return null;
@@ -87,7 +88,12 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       ...((init?.headers as Record<string, string> | undefined) ?? {}),
     };
     if (token) {
-      headers.Authorization = `Bearer ${token}`;
+      headers.Authorization = "Bearer " + token;
+    }
+    const method = (init?.method ?? "GET").toUpperCase();
+    const csrf = getCsrfToken();
+    if (csrf && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      headers["X-CSRF-Token"] = csrf;
     }
     return fetch(apiUrl(path), { ...init, headers, credentials: "include" });
   };
