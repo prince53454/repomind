@@ -25,8 +25,8 @@ from repomind_api.mission_routes import router as mission_router
 from repomind_api.notification_routes import router as notification_router
 from repomind_api.organizations import router as organizations_router
 from repomind_api.repo_export_routes import router as repo_export_router
-from repomind_api.repository_import_routes import router as repository_import_router
 from repomind_api.repo_routes import router as repo_router
+from repomind_api.repository_import_routes import router as repository_import_router
 from repomind_api.retrieval_routes import router as retrieval_router
 from repomind_api.security_routes import router as security_router
 from repomind_api.test_lab_routes import router as test_lab_router
