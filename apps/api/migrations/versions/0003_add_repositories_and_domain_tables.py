@@ -65,6 +65,7 @@ def upgrade() -> None:
             ["project_id"],
             ["id"],
             ondelete="SET NULL",
+            referent_schema=vector_schema,
         )
         batch_op.create_index("ix_repositories_project_id", ["project_id"])
         batch_op.create_index("ix_repositories_deleted_at", ["deleted_at"])
