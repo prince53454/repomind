@@ -103,15 +103,29 @@ export function RepositoriesView() {
     setSteps([]);
     try {
       if (archive) {
-        setSteps([{ id: "upload", label: "Upload and safely extract ZIP", status: "running" }]);
+        setSteps([
+          { id: "upload", label: "Upload and safely extract ZIP", status: "running" },
+        ]);
         const imported = await api.uploadRepositoryZip(selectedOrg, selectedWorkspace, {
-          name: name.trim(), branch: branch.trim() || "main", archive,
+          name: name.trim(),
+          branch: branch.trim() || "main",
+          archive,
         });
         setLastRepoId(imported.repository_id);
-        setSteps([{ id: "upload", label: "Upload and index repository", status: imported.status === "succeeded" ? "done" : "error", detail: imported.error_message ?? `${imported.file_count} files indexed` }]);
+        setSteps([
+          {
+            id: "upload",
+            label: "Upload and index repository",
+            status: imported.status === "succeeded" ? "done" : "error",
+            detail: imported.error_message ?? `${imported.file_count} files indexed`,
+          },
+        ]);
         if (imported.status !== "succeeded") throw new Error(imported.error_message ?? "ZIP import failed.");
         setMessage(`Imported "${name.trim()}": ${imported.file_count} files indexed.`);
-        setName(""); setCloneUrl(""); setArchive(null); setRefreshKey((key) => key + 1);
+        setName("");
+        setCloneUrl("");
+        setArchive(null);
+        setRefreshKey((key) => key + 1);
         return;
       }
       setSteps([{ id: "create", label: "Create repository record", status: "running" }]);
@@ -276,12 +290,24 @@ export function RepositoriesView() {
               />
             </div>
           </div>
-          <div className="space-y-1.5 sm:col-span-3">\n            <Label htmlFor="repo-archive">Or upload repository ZIP (max 100 MB)</Label>\n            <Input id="repo-archive" type="file" accept=".zip,application/zip" disabled={!!cloneUrl.trim() || isSubmitting} onChange={(event) => setArchive(event.target.files?.[0] ?? null)} />\n            {archive && <p className="text-xs text-muted-foreground">Selected: {archive.name}</p>}\n          </div>\n          <Button type="submit" size="sm" loading={isSubmitting}>
+          <div className="space-y-1.5 sm:col-span-3">
+            <Label htmlFor="repo-archive">Or upload repository ZIP (max 100 MB)</Label>
+            <Input
+              id="repo-archive"
+              type="file"
+              accept=".zip,application/zip"
+              disabled={!!cloneUrl.trim() || isSubmitting}
+              onChange={(event) => setArchive(event.target.files?.[0] ?? null)}
+            />
+            {archive && <p className="text-xs text-muted-foreground">Selected: {archive.name}</p>}
+          </div>
+          <Button type="submit" size="sm" loading={isSubmitting}>
             <Plus aria-hidden="true" className="size-3.5" />
             {isSubmitting ? "Importing and indexing…" : "Import repository"}
           </Button>
           <p className="text-xs text-muted-foreground">
-            Choose one source: a public Git URL or a ZIP archive. Repository scripts are not executed during import.
+            Choose one source: a public Git URL or a ZIP archive. Repository scripts are not
+            executed during import.
           </p>
           {message && (
             <p role="status" className="text-sm text-muted-foreground">
