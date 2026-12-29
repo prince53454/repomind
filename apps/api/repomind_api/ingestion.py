@@ -570,6 +570,40 @@ def chunk_and_embed_batch(
 # ---------------------------------------------------------------------------
 
 
+def clone_local_repository(
+    source: str | Path,
+    destination: Path,
+    *,
+    branch: str | None = None,
+) -> Path:
+    """Clone a validated local import snapshot without accepting a user-supplied URL."""
+    source_path = Path(source).resolve()
+    if not source_path.is_dir() or not (source_path / ".git").is_dir():
+        raise SafetyViolation("Local repository snapshot is invalid")
+    if destination.exists():
+        shutil.rmtree(destination, ignore_errors=True)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    args = [
+        "git",
+        "clone",
+        "--config",
+        "core.hooksPath=",
+        "--no-tags",
+        "--depth",
+        "1",
+    ]
+    if branch:
+        args.extend(["--branch", branch])
+    args.extend([str(source_path), str(destination)])
+    run_git(args, timeout=CLONE_TIMEOUT_SECONDS)
+    remove_symlinks(destination)
+    size = repo_size_bytes(destination)
+    if size > MAX_REPO_SIZE_BYTES:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise SafetyViolation(f"Repository too large: {size} bytes")
+    return destination
+
+
 def clone_repository(
     url: str,
     destination: Path,
@@ -772,6 +806,7 @@ class IngestionEngine:
         *,
         clone_url: str | None = None,
         token: str | None = None,
+        local_source: str | Path | None = None,
     ) -> IngestionResult:
         job = await self.session.get(IngestionJob, job_id)
         if job is None:
@@ -794,7 +829,12 @@ class IngestionEngine:
         try:
             dest = self._repo_path(job.repository_id)
             await asyncio.sleep(0)
-            if dest.exists() and (dest / ".git").exists():
+            if local_source is not None:
+                await asyncio.to_thread(
+                    clone_local_repository, local_source, dest, branch=job.branch
+                )
+                new_sha = None
+            elif dest.exists() and (dest / ".git").exists():
                 new_sha = await asyncio.to_thread(fetch_and_reset, dest, job.branch)
             else:
                 await asyncio.to_thread(
