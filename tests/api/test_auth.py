@@ -111,10 +111,6 @@ def test_password_reset_revokes_sessions(auth_client: TestClient) -> None:
         "/api/v1/auth/register",
         json={"email": "carol@example.com", "password": "strong-password-123"},
     )
-    auth_client.post(
-        "/api/v1/auth/verify-email",
-        json={"token": register.json()["verification_token"]},
-    )
     login = auth_client.post(
         "/api/v1/auth/login",
         json={"email": "carol@example.com", "password": "strong-password-123"},
