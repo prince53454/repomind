@@ -145,7 +145,9 @@ async def upload_repository_zip(
         )
         await db.commit()
         try:
-            await engine.run_job(job.id, clone_url=str(source_root))
+            await engine.run_job(
+                job.id, clone_url=str(source_root), local_source=source_root
+            )
             await db.commit()
             await db.refresh(job)
         except Exception as exc:
