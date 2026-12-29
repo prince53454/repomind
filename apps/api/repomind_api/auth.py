@@ -271,7 +271,7 @@ async def login(
     await rate_limit_dependency(5, 900, "login-email")(request, settings)
 
     user = await db.scalar(select(User).where(User.email == payload.email.lower()))
-    if user is None or not user.is_active :
+    if user is None or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"
         )
@@ -307,7 +307,11 @@ async def login(
     )
     await db.commit()
 
-    return LoginResponse(access_token=access_token, csrf_token=csrf_token, user=_user_response(user))
+    return LoginResponse(
+        access_token=access_token,
+        csrf_token=csrf_token,
+        user=_user_response(user),
+    )
 
 
 @router.post("/auth/refresh", response_model=LoginResponse)
@@ -364,7 +368,11 @@ async def refresh(
     await db.commit()
 
     set_auth_cookies(response, settings, new_refresh_token, new_csrf_token)
-    return LoginResponse(access_token=access_token, csrf_token=new_csrf_token, user=_user_response(user))
+    return LoginResponse(
+        access_token=access_token,
+        csrf_token=new_csrf_token,
+        user=_user_response(user),
+    )
 
 
 @router.post("/auth/logout", status_code=status.HTTP_200_OK)
