@@ -20,11 +20,23 @@ export function apiUrl(path: string, baseUrl?: string): string {
   return `${base}${normalizedPath}`;
 }
 
-export function readCookie(name: string): string | null {
-  if (typeof document === "undefined") return null;
-  const match = document.cookie.split("; ").find((item) => item.startsWith(`${name}=`));
-  if (!match) return null;
-  return decodeURIComponent(match.slice(name.length + 1));
+export function getCsrfToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem("repomind_csrf_token");
+  } catch {
+    return null;
+  }
+}
+
+export function setCsrfToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) window.sessionStorage.setItem("repomind_csrf_token", token);
+    else window.sessionStorage.removeItem("repomind_csrf_token");
+  } catch {
+    // Session storage may be unavailable in restricted browser contexts.
+  }
 }
 
 export interface FetchReadinessOptions {
