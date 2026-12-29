@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import sqlalchemy as sa
 from alembic import op
 
 from repomind_api import models as _models  # noqa: F401
@@ -25,7 +26,7 @@ def upgrade() -> None:
     # Resolve through PostgreSQL's active search_path, not SQLAlchemy's cached
     # default schema: RepoMind stores domain tables alongside pgvector.
     exists = bind.execute(
-        __import__("sqlalchemy").text("SELECT to_regclass('ingestion_jobs')")
+        sa.text("SELECT to_regclass('ingestion_jobs')")
     ).scalar()
     if exists is None:
         table.create(bind, checkfirst=False)
