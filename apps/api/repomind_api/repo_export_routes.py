@@ -116,7 +116,9 @@ async def download_repository(
                 status_code=409,
                 detail="Repository working copy is unavailable for safe repair application",
             )
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".patch", delete=False) as handle:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", suffix=".patch", delete=False
+        ) as handle:
             handle.write("\n".join(patch.diff for patch in approved))
             patch_path = Path(handle.name)
         try:
@@ -138,7 +140,7 @@ async def download_repository(
                 detail=f"Approved repairs could not be applied: {str(exc)[:500]}",
             ) from exc
         finally:
-            patch_path.unlink(missing_ok=True)
+            await asyncio.to_thread(patch_path.unlink, missing_ok=True)
     tmp_path = await asyncio.to_thread(_build_archive, repository.id)
     return FileResponse(
         tmp_path,
