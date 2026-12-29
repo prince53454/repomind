@@ -55,8 +55,11 @@ function RouteGuard({ children, requiredRole }: RouteGuardProps) {
     if (organizations.status === "error") {
       return <p className="p-6 text-sm text-destructive">{organizations.error}</p>;
     }
-    const canAdmin = organizations.status === "success" &&
-      organizations.data.some((organization) => organization.role === "owner" || organization.role === "admin");
+    const canAdmin =
+      organizations.status === "success" &&
+      organizations.data.some(
+        (organization) => organization.role === "owner" || organization.role === "admin",
+      );
     if (!canAdmin) {
       return (
         <Page>
