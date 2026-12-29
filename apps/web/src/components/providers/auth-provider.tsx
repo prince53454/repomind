@@ -26,7 +26,7 @@ interface AuthContextValue {
     email: string,
     password: string,
     fullName?: string,
-  ) => Promise<{ verificationToken: string | null }>;
+  ) => Promise<void>;
   verifyEmail: (token: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<{ resetToken: string | null }>;
   resetPassword: (token: string, newPassword: string) => Promise<void>;
