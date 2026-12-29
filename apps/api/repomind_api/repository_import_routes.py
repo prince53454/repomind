@@ -15,7 +15,7 @@ from sqlalchemy import select
 from repomind_api.auth import CurrentUser
 from repomind_api.authorization import require_organization_membership
 from repomind_api.db import DbSession
-from repomind_api.ingestion import IngestionEngine, GitOperationError, run_git
+from repomind_api.ingestion import GitOperationError, IngestionEngine, run_git
 from repomind_api.models import Repository, Workspace
 
 router = APIRouter(tags=["repository-import"])
