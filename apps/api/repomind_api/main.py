@@ -25,6 +25,7 @@ from repomind_api.mission_routes import router as mission_router
 from repomind_api.notification_routes import router as notification_router
 from repomind_api.organizations import router as organizations_router
 from repomind_api.repo_export_routes import router as repo_export_router
+from repomind_api.repository_import_routes import router as repository_import_router
 from repomind_api.repo_routes import router as repo_router
 from repomind_api.retrieval_routes import router as retrieval_router
 from repomind_api.security_routes import router as security_router
@@ -121,6 +122,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(mission_router, prefix="/api/v1")
     app.include_router(notification_router, prefix="/api/v1")
     app.include_router(repo_export_router, prefix="/api/v1")
+    app.include_router(repository_import_router, prefix="/api/v1")
 
     return app
 
