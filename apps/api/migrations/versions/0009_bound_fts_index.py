@@ -22,12 +22,24 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+def _vector_schema(bind: sa.Connection) -> str:
+    return bind.execute(
+        sa.text(
+            "SELECT n.nspname FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace "
+            "WHERE e.extname = 'vector'"
+        )
+    ).scalar_one()
+
+
 def _index_definition(bind: sa.Connection) -> str | None:
     return bind.execute(
         sa.text(
             "SELECT indexdef FROM pg_indexes "
-            "WHERE tablename = 'code_chunks' AND indexname = 'ix_code_chunks_content_fts'"
-        )
+            "WHERE schemaname = :schema AND tablename = 'code_chunks' "
+            "AND indexname = 'ix_code_chunks_content_fts'"
+        ),
+        {"schema": _vector_schema(bind)},
     ).scalar()
 
 
@@ -38,9 +50,10 @@ def upgrade() -> None:
         return
     op.execute("SET LOCAL max_parallel_maintenance_workers = 0")
     op.execute("SET LOCAL maintenance_work_mem = '128MB'")
-    op.execute("DROP INDEX IF EXISTS ix_code_chunks_content_fts")
+    schema = bind.dialect.identifier_preparer.quote(_vector_schema(bind))
+    op.execute(f"DROP INDEX IF EXISTS {schema}.ix_code_chunks_content_fts")
     op.execute(
-        "CREATE INDEX ix_code_chunks_content_fts ON code_chunks "
+        f"CREATE INDEX ix_code_chunks_content_fts ON {schema}.code_chunks "
         "USING gin (to_tsvector('simple', left(content, 20000)))"
     )
 
@@ -50,8 +63,9 @@ def downgrade() -> None:
     definition = _index_definition(bind)
     if definition is None:
         return
-    op.execute("DROP INDEX IF EXISTS ix_code_chunks_content_fts")
+    schema = bind.dialect.identifier_preparer.quote(_vector_schema(bind))
+    op.execute(f"DROP INDEX IF EXISTS {schema}.ix_code_chunks_content_fts")
     op.execute(
-        "CREATE INDEX ix_code_chunks_content_fts ON code_chunks "
+        f"CREATE INDEX ix_code_chunks_content_fts ON {schema}.code_chunks "
         "USING gin (to_tsvector('simple', content))"
     )
