@@ -76,6 +76,7 @@ def _build_archive(repository_id: uuid.UUID) -> Path:
         raise
     return tmp_path
 
+
 async def _resolve_repository(
     db: AsyncSession, repository_id: uuid.UUID, organization_id: uuid.UUID
 ) -> Repository:
@@ -148,6 +149,7 @@ async def download_repository(
         filename=f"{repository.name}-repaired.zip",
         background=BackgroundTask(tmp_path.unlink, missing_ok=True),
     )
+
 
 @router.post("/repositories/{repository_id}/publish/github")
 async def publish_to_github(
