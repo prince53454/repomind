@@ -93,7 +93,7 @@ function RegisterView() {
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 required
-                minLength={12}
+                minLength={8}
               />
             </div>
             {error ? (
