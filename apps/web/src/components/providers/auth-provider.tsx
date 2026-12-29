@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { apiUrl, readCookie } from "@/lib/api";
+import { apiUrl, getCsrfToken, setCsrfToken } from "@/lib/api";
 import { refreshSession, setAccessToken as syncApiAccessToken } from "@/lib/api-client";
 
 export interface AuthUser {
@@ -49,7 +49,7 @@ async function apiFetch<T>(
   if (accessToken) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
-  const csrf = readCookie("repomind_csrf");
+  const csrf = getCsrfToken();
   if (csrf && init.method && init.method !== "GET") {
     headers.set("X-CSRF-Token", csrf);
   }
@@ -91,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       setAccessToken(null);
       syncApiAccessToken(null);
+      setCsrfToken(null);
       setUser(null);
       return false;
     }
@@ -102,25 +103,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const result = await apiFetch<{ access_token: string; user: AuthUser }>("/api/v1/auth/login", {
+    const result = await apiFetch<{ access_token: string; csrf_token: string; user: AuthUser }>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
     setAccessToken(result.access_token);
     syncApiAccessToken(result.access_token);
+    setCsrfToken(result.csrf_token);
     setUser(result.user);
   }, []);
 
   const register = useCallback(async (email: string, password: string, fullName?: string) => {
-    const result = await apiFetch<{ user: AuthUser; verification_token: string | null }>(
-      "/api/v1/auth/register",
-      {
-        method: "POST",
-        body: JSON.stringify({ email, password, full_name: fullName || null }),
-      },
-    );
-    return { verificationToken: result.verification_token };
-  }, []);
+    await apiFetch("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password, full_name: fullName || null }),
+    });
+    await login(email, password);
+  }, [login]);
 
   const verifyEmail = useCallback(async (token: string) => {
     await apiFetch("/api/v1/auth/verify-email", {
@@ -168,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setAccessToken(null);
       syncApiAccessToken(null);
+      setCsrfToken(null);
       setUser(null);
     }
   }, [accessToken]);
