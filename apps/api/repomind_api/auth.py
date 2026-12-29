@@ -37,7 +37,7 @@ from repomind_core.config import Settings, get_settings
 
 router = APIRouter(tags=["auth"])
 
-MIN_PASSWORD_LENGTH = 12
+MIN_PASSWORD_LENGTH = 8
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -95,11 +95,11 @@ class OrganizationSummary(BaseModel):
 
 class RegisterResponse(BaseModel):
     user: UserResponse
-    verification_token: str | None = None
 
 
 class LoginResponse(BaseModel):
     access_token: str
+    csrf_token: str
     token_type: str = "bearer"
     user: UserResponse
 
@@ -185,17 +185,20 @@ async def register(
         email=payload.email.lower(),
         password_hash=hash_password(payload.password),
         full_name=payload.full_name,
-        is_verified=False,
+        is_verified=True,
     )
     db.add(user)
     await db.flush()
 
-    raw_token = generate_secret_token()
+    # A simple account: no email verification or token workflow.
+    organization = Organization(name=f"{user.full_name or user.email.split('@')[0]}'s workspace")
+    db.add(organization)
+    await db.flush()
     db.add(
-        EmailVerificationToken(
+        OrganizationMembership(
+            organization_id=organization.id,
             user_id=user.id,
-            token_hash=hash_token(raw_token),
-            expires_at=datetime.now(UTC) + timedelta(hours=settings.auth_verification_token_hours),
+            role="owner",
         )
     )
     await db.commit()
@@ -203,7 +206,7 @@ async def register(
     await record_audit(
         db,
         actor_user_id=user.id,
-        organization_id=None,
+        organization_id=organization.id,
         action="auth.register",
         target_type="user",
         target_id=str(user.id),
@@ -211,9 +214,7 @@ async def register(
         ip_address=_client_ip(request),
     )
     await db.commit()
-
-    dev_token = raw_token if settings.environment != "production" else None
-    return RegisterResponse(user=_user_response(user), verification_token=dev_token)
+    return RegisterResponse(user=_user_response(user))
 
 
 @router.post("/auth/verify-email", status_code=status.HTTP_200_OK)
@@ -262,7 +263,7 @@ async def login(
     await rate_limit_dependency(5, 900, "login-email")(request, settings)
 
     user = await db.scalar(select(User).where(User.email == payload.email.lower()))
-    if user is None or not user.is_active or not user.is_verified:
+    if user is None or not user.is_active :
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"
         )
@@ -298,7 +299,7 @@ async def login(
     )
     await db.commit()
 
-    return LoginResponse(access_token=access_token, user=_user_response(user))
+    return LoginResponse(access_token=access_token, csrf_token=csrf_token, user=_user_response(user))
 
 
 @router.post("/auth/refresh", response_model=LoginResponse)
@@ -355,7 +356,7 @@ async def refresh(
     await db.commit()
 
     set_auth_cookies(response, settings, new_refresh_token, new_csrf_token)
-    return LoginResponse(access_token=access_token, user=_user_response(user))
+    return LoginResponse(access_token=access_token, csrf_token=new_csrf_token, user=_user_response(user))
 
 
 @router.post("/auth/logout", status_code=status.HTTP_200_OK)
