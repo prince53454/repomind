@@ -23,8 +23,8 @@ from starlette.background import BackgroundTask
 from repomind_api.auth import CurrentUser
 from repomind_api.authorization import require_organization_membership
 from repomind_api.db import DbSession
-from repomind_api.ingestion import IngestionConfig
-from repomind_api.models import ApprovalRequest, Repository, RepositoryFile, Workspace
+from repomind_api.ingestion import IngestionConfig, run_git
+from repomind_api.models import ApprovalRequest, CodePatch, Repository, RepositoryFile, Workspace
 
 router = APIRouter(tags=["repository-export"])
 
@@ -109,7 +109,7 @@ async def download_repository(
     return FileResponse(
         tmp_path,
         media_type="application/zip",
-        filename=f"{repository.name}.zip",
+        filename=f"{repository.name}-repaired.zip",
         background=BackgroundTask(tmp_path.unlink, missing_ok=True),
     )
 
