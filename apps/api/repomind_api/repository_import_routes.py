@@ -11,7 +11,7 @@ import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import select
 
 from repomind_api.auth import CurrentUser
@@ -54,10 +54,10 @@ async def upload_repository_zip(
     if existing is not None:
         raise HTTPException(status_code=409, detail="Repository name already exists")
 
-    payload = await archive.read(MAX_ARCHIVE_BYTES + 1)
+    payload = await request.body()
     if len(payload) > MAX_ARCHIVE_BYTES:
         raise HTTPException(status_code=413, detail="ZIP file exceeds the 100 MB upload limit")
-    if not zipfile.is_zipfile(__import__("io").BytesIO(payload)):
+    if not zipfile.is_zipfile(io.BytesIO(payload)):
         raise HTTPException(status_code=400, detail="Upload a valid .zip repository archive")
 
     repository = Repository(
