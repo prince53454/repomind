@@ -22,11 +22,7 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (
-    email: string,
-    password: string,
-    fullName?: string,
-  ) => Promise<void>;
+  register: (email: string, password: string, fullName?: string) => Promise<void>;
   verifyEmail: (token: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<{ resetToken: string | null }>;
   resetPassword: (token: string, newPassword: string) => Promise<void>;
@@ -113,13 +109,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(result.user);
   }, []);
 
-  const register = useCallback(async (email: string, password: string, fullName?: string) => {
-    await apiFetch("/api/v1/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ email, password, full_name: fullName || null }),
-    });
-    await login(email, password);
-  }, [login]);
+  const register = useCallback(
+    async (email: string, password: string, fullName?: string) => {
+      await apiFetch("/api/v1/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ email, password, full_name: fullName || null }),
+      });
+      await login(email, password);
+    },
+    [login],
+  );
 
   const verifyEmail = useCallback(async (token: string) => {
     await apiFetch("/api/v1/auth/verify-email", {
