@@ -19,6 +19,7 @@ from repomind_api.models import (
     PasswordResetToken,
     User,
     UserSession,
+    Workspace,
 )
 from repomind_api.rate_limit import rate_limit_dependency
 from repomind_api.security import (
@@ -191,7 +192,13 @@ async def register(
     await db.flush()
 
     # A simple account: no email verification or token workflow.
-    organization = Organization(name=f"{user.full_name or user.email.split('@')[0]}'s workspace")
+    organization_name = f"{(user.full_name or user.email.split('@')[0])}'s workspace"
+    organization_slug = f"workspace-{user.id.hex[:12]}"
+    organization = Organization(
+        name=organization_name,
+        slug=organization_slug,
+        owner_id=user.id,
+    )
     db.add(organization)
     await db.flush()
     db.add(
@@ -201,6 +208,7 @@ async def register(
             role="owner",
         )
     )
+    db.add(Workspace(organization_id=organization.id, name="Default", slug="default"))
     await db.commit()
 
     await record_audit(
