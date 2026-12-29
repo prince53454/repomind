@@ -44,12 +44,19 @@ SERVICE_NAME = "api"
 def _run_database_migrations() -> None:
     """Apply Alembic migrations before starting background workers."""
     repository_root = Path(__file__).resolve().parents[3]
-    subprocess.run(
+    result = subprocess.run(
         ["alembic", "-c", "apps/api/alembic.ini", "upgrade", "head"],
         cwd=repository_root,
-        check=True,
+        capture_output=True,
+        check=False,
+        text=True,
         timeout=300,
     )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Database migration failed: "
+            f"stdout={result.stdout[-4000:]} stderr={result.stderr[-4000:]}"
+        )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
