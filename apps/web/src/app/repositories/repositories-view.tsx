@@ -120,7 +120,9 @@ export function RepositoriesView() {
             detail: imported.error_message ?? `${imported.file_count} files indexed`,
           },
         ]);
-        if (imported.status !== "succeeded") throw new Error(imported.error_message ?? "ZIP import failed.");
+        if (imported.status !== "succeeded") {
+          throw new Error(imported.error_message ?? "ZIP import failed.");
+        }
         setMessage(`Imported "${name.trim()}": ${imported.file_count} files indexed.`);
         setName("");
         setCloneUrl("");
