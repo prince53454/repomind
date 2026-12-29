@@ -21,7 +21,6 @@ function RegisterView() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [verificationToken, setVerificationToken] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -33,47 +32,15 @@ function RegisterView() {
     }
     setIsSubmitting(true);
     try {
-      const result = await register(email, password, fullName);
-      setVerificationToken(result.verificationToken);
-      toast({
-        title: "Account created",
-        description: result.verificationToken
-          ? "Development verification token returned."
-          : "Check your email to verify the account.",
-      });
+      await register(email, password, fullName);
+      toast({ title: "Account created", description: "You are now signed in." });
+      router.push("/dashboard");
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to register.");
     } finally {
       setIsSubmitting(false);
     }
-  }
-
-  if (verificationToken) {
-    return (
-      <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-xl">Verify your email</CardTitle>
-            <CardDescription>
-              Development mode returned a verification token. Use it on the verification page.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="break-all rounded-lg border border-border bg-muted/30 px-3 py-2 font-mono text-xs">
-              {verificationToken}
-            </p>
-            <Button asChild className="w-full">
-              <Link href={`/auth/verify-email?token=${encodeURIComponent(verificationToken)}`}>
-                Verify now
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full" onClick={() => router.push("/auth/login")}>
-              Go to sign in
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
   }
 
   return (
@@ -114,7 +81,7 @@ function RegisterView() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 required
-                minLength={12}
+                minLength={8}
               />
             </div>
             <div className="space-y-1.5">
