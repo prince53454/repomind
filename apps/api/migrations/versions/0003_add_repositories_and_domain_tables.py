@@ -45,11 +45,9 @@ def upgrade() -> None:
         )
     ).scalar_one()
     quoted_schema = bind.dialect.identifier_preparer.quote(vector_schema)
-    # Keep application tables in public (the runtime role's default schema),
-    # while making the pgvector type available as a secondary lookup schema.
-    # Putting the extension schema first silently creates every unqualified
-    # application table there, which later migrations and runtime queries cannot see.
-    op.execute(sa.text(f"SET search_path TO public, {quoted_schema}"))
+    # SQLAlchemy emits VECTOR without a schema qualifier. Include the schema
+    # where Render installed pgvector in this migration connection.
+    op.execute(sa.text(f"SET search_path TO {quoted_schema}, public"))
     for table in Base.metadata.sorted_tables:
         if table.name in EXISTING_TABLES:
             continue
@@ -67,7 +65,7 @@ def upgrade() -> None:
             ["project_id"],
             ["id"],
             ondelete="SET NULL",
-            referent_schema="public",
+            referent_schema=vector_schema,
         )
         batch_op.create_index("ix_repositories_project_id", ["project_id"])
         batch_op.create_index("ix_repositories_deleted_at", ["deleted_at"])
