@@ -84,7 +84,7 @@ async function readErrorMessage(response: Response): Promise<string> {
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const doFetch = (token: string | null) => {
     const headers: Record<string, string> = {
-      ...(init?.body && !((init.body instanceof FormData || init.body instanceof Blob)) ? { "Content-Type": "application/json" } : {}),
+      ...(init?.body && !(init.body instanceof FormData || init.body instanceof Blob)\n        ? { "Content-Type": "application/json" }\n        : {}),
       ...((init?.headers as Record<string, string> | undefined) ?? {}),
     };
     if (token) {
@@ -414,6 +414,25 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  uploadRepositoryZip: (
+    orgId: string,
+    workspaceId: string,
+    payload: { name: string; branch: string; archive: File },
+  ) =>
+    apiFetch<{
+      repository_id: string;
+      job_id: string;
+      status: string;
+      file_count: number;
+      error_message: string | null;
+    }>(
+      `/api/v1/organizations/${orgId}/workspaces/${workspaceId}/repositories/upload?name=${encodeURIComponent(payload.name)}&branch=${encodeURIComponent(payload.branch)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/zip" },
+        body: payload.archive,
+      },
+    ),
   startIngestion: (
     repoId: string,
     payload: { clone_url: string; branch: string; background?: boolean },
