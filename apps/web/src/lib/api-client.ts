@@ -620,9 +620,7 @@ export const api = {
   downloadRepository: async (orgId: string, repoId: string) => {
     let token = accessToken;
     if (!token) token = await refreshSession();
-    const url = apiUrl(
-      `/api/v1/repositories/${repoId}/download?organization_id=${orgId}`,
-    );
+    const url = apiUrl(`/api/v1/repositories/${repoId}/download?organization_id=${orgId}`);
     const request = (access: string | null) =>
       fetch(url, {
         credentials: "include",
