@@ -42,7 +42,7 @@ function LoginView() {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Sign in</CardTitle>
-          <CardDescription>Use your RepoMind account to access protected routes.</CardDescription>
+          <CardDescription>Welcome back. Sign in to continue.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={handleSubmit}>
@@ -83,9 +83,6 @@ function LoginView() {
       <div className="flex flex-wrap justify-between gap-2 text-sm">
         <Link href="/auth/register" className="text-primary hover:underline">
           Create account
-        </Link>
-        <Link href="/auth/forgot-password" className="text-primary hover:underline">
-          Forgot password
         </Link>
       </div>
     </div>
