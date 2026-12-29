@@ -72,12 +72,13 @@ def set_auth_cookies(
 ) -> None:
     secure = cookie_secure(settings)
     max_age = settings.auth_refresh_token_days * 24 * 60 * 60
+    same_site = "none" if secure else "lax"
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
         value=refresh_token,
         httponly=True,
         secure=secure,
-        samesite="none" if secure else "lax",
+        samesite=same_site,
         path=REFRESH_COOKIE_PATH,
         max_age=max_age,
     )
