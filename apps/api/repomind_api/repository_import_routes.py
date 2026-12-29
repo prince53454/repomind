@@ -63,17 +63,13 @@ async def upload_repository_zip(
     async for chunk in request.stream():
         upload_size += len(chunk)
         if upload_size > MAX_ARCHIVE_BYTES:
-            raise HTTPException(
-                status_code=413, detail="ZIP file exceeds the 100 MB upload limit"
-            )
+            raise HTTPException(status_code=413, detail="ZIP file exceeds the 100 MB upload limit")
         chunks.append(chunk)
     payload = b"".join(chunks)
     if not zipfile.is_zipfile(io.BytesIO(payload)):
         raise HTTPException(status_code=400, detail="Upload a valid ZIP archive")
 
-    repository = Repository(
-        workspace_id=workspace_id, name=name.strip(), default_branch=branch
-    )
+    repository = Repository(workspace_id=workspace_id, name=name.strip(), default_branch=branch)
     db.add(repository)
     await db.flush()
 
