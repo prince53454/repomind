@@ -103,9 +103,7 @@ export function RepositoriesView() {
     setSteps([]);
     try {
       if (archive) {
-        setSteps([
-          { id: "upload", label: "Upload and safely extract ZIP", status: "running" },
-        ]);
+        setSteps([{ id: "upload", label: "Upload and safely extract ZIP", status: "running" }]);
         const imported = await api.uploadRepositoryZip(selectedOrg, selectedWorkspace, {
           name: name.trim(),
           branch: branch.trim() || "main",
