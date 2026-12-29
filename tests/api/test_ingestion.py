@@ -204,6 +204,7 @@ def test_symlink_rejection() -> None:
     found = reject_symlinks(Path(d))
     assert len(found) >= 1
 
+
 def test_zip_repository_import_success(client: TestClient) -> None:
     token = _register_and_login(client, "zip-ing@example.com")
     headers = {"Authorization": f"Bearer {token}"}
@@ -238,4 +239,3 @@ def test_zip_repository_import_success(client: TestClient) -> None:
     assert result["status"] == "succeeded"
     assert result["file_count"] == 2
     assert result["error_message"] is None
-
