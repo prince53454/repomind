@@ -36,6 +36,10 @@ EXISTING_TABLES = {
 
 
 def upgrade() -> None:
+    # Render may install extensions in a dedicated schema; SQLAlchemy emits VECTOR
+    # without a schema qualifier, so keep pgvector visible in the default search path.
+    op.execute("ALTER EXTENSION vector SET SCHEMA public")
+    op.execute("SET search_path TO public")
     bind: Connection = op.get_bind()
     for table in Base.metadata.sorted_tables:
         if table.name in EXISTING_TABLES:
