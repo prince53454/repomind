@@ -15,7 +15,7 @@ from sqlalchemy import select
 from repomind_api.auth import CurrentUser
 from repomind_api.authorization import require_organization_membership
 from repomind_api.db import DbSession
-from repomind_api.ingestion import IngestionEngine, run_git
+from repomind_api.ingestion import IngestionEngine, GitOperationError, run_git
 from repomind_api.models import Repository, Workspace
 
 router = APIRouter(tags=["repository-import"])
@@ -38,8 +38,13 @@ async def upload_repository_zip(
     branch: str = "main",
 ) -> dict[str, object]:
     await require_organization_membership(db, user, organization_id, "developer")
+    branch = branch.strip() or "main"
     if not name.strip() or len(name) > 200 or len(branch) > 100:
         raise HTTPException(status_code=422, detail="Invalid repository name or branch")
+    try:
+        run_git(["git", "check-ref-format", "--branch", branch], timeout=10)
+    except GitOperationError as exc:
+        raise HTTPException(status_code=422, detail="Invalid Git branch name") from exc
     workspace = await db.get(Workspace, workspace_id)
     if workspace is None or workspace.organization_id != organization_id:
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -53,14 +58,21 @@ async def upload_repository_zip(
     if existing is not None:
         raise HTTPException(status_code=409, detail="Repository name already exists")
 
-    payload = await request.body()
-    if len(payload) > MAX_ARCHIVE_BYTES:
-        raise HTTPException(status_code=413, detail="ZIP file exceeds the 100 MB upload limit")
+    chunks: list[bytes] = []
+    upload_size = 0
+    async for chunk in request.stream():
+        upload_size += len(chunk)
+        if upload_size > MAX_ARCHIVE_BYTES:
+            raise HTTPException(
+                status_code=413, detail="ZIP file exceeds the 100 MB upload limit"
+            )
+        chunks.append(chunk)
+    payload = b"".join(chunks)
     if not zipfile.is_zipfile(io.BytesIO(payload)):
         raise HTTPException(status_code=400, detail="Upload a valid ZIP archive")
 
     repository = Repository(
-        workspace_id=workspace_id, name=name.strip(), default_branch=branch.strip() or "main"
+        workspace_id=workspace_id, name=name.strip(), default_branch=branch
     )
     db.add(repository)
     await db.flush()
