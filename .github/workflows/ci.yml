@@ -66,10 +66,6 @@ jobs:
       - name: ESLint
         run: npm run lint:js
 
-      - name: Debug Prettier normalization
-        run: |
-          npx prettier --write apps/web/src/app/repositories/repositories-view.tsx
-          git diff -- apps/web/src/app/repositories/repositories-view.tsx
       - name: Prettier format check
         run: npm run format:check:js
 
