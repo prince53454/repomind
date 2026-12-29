@@ -52,7 +52,7 @@ def auth_client() -> Iterator[TestClient]:
             asyncio.run(drop_tables())
 
 
-def test_register_requires_email_verification_before_login(auth_client: TestClient) -> None:
+def test_register_creates_ready_to_use_account(auth_client: TestClient) -> None:
     response = auth_client.post(
         "/api/v1/auth/register",
         json={
@@ -64,21 +64,15 @@ def test_register_requires_email_verification_before_login(auth_client: TestClie
     assert response.status_code == 201
     body = response.json()
     assert body["user"]["email"] == "alice@example.com"
-    assert body["user"]["is_verified"] is False
-    assert body["verification_token"]
+    assert body["user"]["is_verified"] is True
+    assert "verification_token" not in body
 
     login_response = auth_client.post(
         "/api/v1/auth/login",
         json={"email": "alice@example.com", "password": "strong-password-123"},
     )
-    assert login_response.status_code == 401
-
-    verify_response = auth_client.post(
-        "/api/v1/auth/verify-email",
-        json={"token": body["verification_token"]},
-    )
-    assert verify_response.status_code == 200
-    assert verify_response.json() == {"verified": True}
+    assert login_response.status_code == 200
+    assert login_response.json()["csrf_token"]
 
 
 def test_login_refresh_and_logout_rotate_tokens(auth_client: TestClient) -> None:
@@ -87,10 +81,6 @@ def test_login_refresh_and_logout_rotate_tokens(auth_client: TestClient) -> None
         json={"email": "bob@example.com", "password": "strong-password-123"},
     )
     assert register.status_code == 201
-    auth_client.post(
-        "/api/v1/auth/verify-email",
-        json={"token": register.json()["verification_token"]},
-    )
 
     login = auth_client.post(
         "/api/v1/auth/login",
@@ -164,10 +154,6 @@ def test_unauthorized_and_privilege_escalation_are_blocked(auth_client: TestClie
         "/api/v1/auth/register",
         json={"email": "owner@example.com", "password": "strong-password-123"},
     )
-    auth_client.post(
-        "/api/v1/auth/verify-email",
-        json={"token": owner_register.json()["verification_token"]},
-    )
     owner_login = auth_client.post(
         "/api/v1/auth/login",
         json={"email": "owner@example.com", "password": "strong-password-123"},
@@ -177,10 +163,6 @@ def test_unauthorized_and_privilege_escalation_are_blocked(auth_client: TestClie
     viewer_register = auth_client.post(
         "/api/v1/auth/register",
         json={"email": "viewer@example.com", "password": "strong-password-123"},
-    )
-    auth_client.post(
-        "/api/v1/auth/verify-email",
-        json={"token": viewer_register.json()["verification_token"]},
     )
     viewer_login = auth_client.post(
         "/api/v1/auth/login",
