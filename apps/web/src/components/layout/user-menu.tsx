@@ -2,7 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Cpu, LogIn, LogOut, Palette, Plug, Settings, UserPlus, UserRound } from "lucide-react";
+import {
+  ChevronDown,
+  Cpu,
+  LogIn,
+  LogOut,
+  Palette,
+  Plug,
+  Settings,
+  UserPlus,
+  UserRound,
+} from "lucide-react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +31,11 @@ import { useToast } from "@/components/ui/toast";
 function initials(name: string): string {
   const value = name.trim();
   if (!value) return "RM";
-  return value.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+  return value
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
 }
 
 function UserMenu() {
