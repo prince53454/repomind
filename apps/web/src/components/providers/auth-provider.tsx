@@ -103,13 +103,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       access_token: string;
       csrf_token: string;
       user: AuthUser;
-    }>(
-      "/api/v1/auth/login",
-      {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      },
-    );
+    }>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
     setAccessToken(result.access_token);
     syncApiAccessToken(result.access_token);
     setCsrfToken(result.csrf_token);
