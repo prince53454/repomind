@@ -77,6 +77,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const token = await refreshSession();
       if (!token) {
         setAccessToken(null);
+        syncApiAccessToken(null);
+        setCsrfToken(null);
         setUser(null);
         return false;
       }
