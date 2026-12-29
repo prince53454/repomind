@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { useAuth } from "@/components/providers/auth-provider";
+
 import { ActivityFeed, type ActivityStep } from "@/components/shared/activity-feed";
 import Link from "next/link";
 import { ArrowRight, FolderGit2, Plus } from "lucide-react";
@@ -42,7 +44,15 @@ async function waitForIngestion(
 }
 
 export function RepositoriesView() {
-  const orgsState = useAsync<Organization[]>(() => api.organizations(), []);
+  const { isLoading: authLoading, isAuthenticated, user } = useAuth();
+  const orgsState = useAsync<Organization[]>(
+    () => {
+      if (authLoading) return Promise.resolve([]);
+      if (!isAuthenticated) return Promise.reject(new Error("Sign in to load organizations."));
+      return api.organizations();
+    },
+    [authLoading, isAuthenticated, user?.id],
+  );
   const [orgId, setOrgId] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
