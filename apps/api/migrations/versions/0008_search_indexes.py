@@ -20,8 +20,11 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    vector_schema = bind.execute(sa.text("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'")).scalar_one()
+    quote = bind.dialect.identifier_preparer.quote
+    qualified_chunks = f"{quote(vector_schema)}.code_chunks"
     inspector = sa.inspect(bind)
-    chunk_indexes = {item["name"] for item in inspector.get_indexes("code_chunks")}
+    chunk_indexes = {item["name"] for item in inspector.get_indexes("code_chunks", schema=vector_schema)}
 
     # Parallel index builds need a large /dev/shm in containers. Build in one
     # process so the migration also works with the default Docker shm size.
@@ -30,14 +33,15 @@ def upgrade() -> None:
 
     if "ix_code_chunks_content_fts" not in chunk_indexes:
         op.execute(
-            "CREATE INDEX ix_code_chunks_content_fts ON code_chunks "
+            f"CREATE INDEX ix_code_chunks_content_fts ON {qualified_chunks} "
             "USING gin (to_tsvector('simple', left(content, 20000)))"
         )
 
 
 def downgrade() -> None:
     bind = op.get_bind()
+    vector_schema = bind.execute(sa.text("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'")).scalar_one()
     inspector = sa.inspect(bind)
-    chunk_indexes = {item["name"] for item in inspector.get_indexes("code_chunks")}
+    chunk_indexes = {item["name"] for item in inspector.get_indexes("code_chunks", schema=vector_schema)}
     if "ix_code_chunks_content_fts" in chunk_indexes:
-        op.drop_index("ix_code_chunks_content_fts", table_name="code_chunks")
+        op.drop_index("ix_code_chunks_content_fts", table_name="code_chunks", schema=vector_schema)
