@@ -71,7 +71,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if resolved.environment != "test":
+        # Render supplies RENDER_SERVICE_ID for deployed services. Always run
+        # migrations there, even if REPOMIND_ENVIRONMENT was accidentally set
+        # to "test"; local test apps still skip migrations as before.
+        import os
+
+        is_render_service = bool(os.getenv("RENDER_SERVICE_ID"))
+        if resolved.environment != "test" or is_render_service:
             await asyncio.to_thread(_run_database_migrations)
         engine = create_db_engine(
             resolved.database_url,
