@@ -1,10 +1,7 @@
-"""ZIP repository import endpoint.
-
-Archives are validated and converted into a temporary local Git repository before
-being passed through the same ingestion/indexing pipeline as URL imports.
-"""
+"""Safe ZIP-based repository import using RepoMind's normal ingestion pipeline."""
 from __future__ import annotations
 
+import io
 import shutil
 import tempfile
 import uuid
@@ -17,7 +14,7 @@ from sqlalchemy import select
 from repomind_api.auth import CurrentUser
 from repomind_api.authorization import require_organization_membership
 from repomind_api.db import DbSession
-from repomind_api.ingestion import IngestionEngine, IngestionError, run_git
+from repomind_api.ingestion import IngestionEngine, run_git
 from repomind_api.models import Repository, Workspace
 
 router = APIRouter(tags=["repository-import"])
@@ -35,19 +32,20 @@ async def upload_repository_zip(
     workspace_id: uuid.UUID,
     user: CurrentUser,
     db: DbSession,
-    name: str = Form(min_length=1, max_length=200),
-    branch: str = Form(default="main", min_length=1, max_length=100),
-    archive: UploadFile = File(...),
+    request: Request,
+    name: str,
+    branch: str = "main",
 ) -> dict[str, object]:
     await require_organization_membership(db, user, organization_id, "developer")
+    if not name.strip() or len(name) > 200 or len(branch) > 100:
+        raise HTTPException(status_code=422, detail="Invalid repository name or branch")
     workspace = await db.get(Workspace, workspace_id)
     if workspace is None or workspace.organization_id != organization_id:
         raise HTTPException(status_code=404, detail="Workspace not found")
-
     existing = await db.scalar(
         select(Repository).where(
             Repository.workspace_id == workspace_id,
-            Repository.name == name,
+            Repository.name == name.strip(),
             Repository.deleted_at.is_(None),
         )
     )
@@ -58,7 +56,7 @@ async def upload_repository_zip(
     if len(payload) > MAX_ARCHIVE_BYTES:
         raise HTTPException(status_code=413, detail="ZIP file exceeds the 100 MB upload limit")
     if not zipfile.is_zipfile(io.BytesIO(payload)):
-        raise HTTPException(status_code=400, detail="Upload a valid .zip repository archive")
+        raise HTTPException(status_code=400, detail="Upload a valid ZIP archive")
 
     repository = Repository(
         workspace_id=workspace_id, name=name.strip(), default_branch=branch.strip() or "main"
@@ -72,18 +70,16 @@ async def upload_repository_zip(
         total = 0
         count = 0
         try:
-            with zipfile.ZipFile(__import__("io").BytesIO(payload)) as zipped:
+            with zipfile.ZipFile(io.BytesIO(payload)) as zipped:
                 for item in zipped.infolist():
                     if item.is_dir():
                         continue
                     count += 1
                     if count > MAX_ARCHIVE_FILES:
                         raise HTTPException(status_code=413, detail="ZIP contains too many files")
-                    raw_name = item.filename.replace("\\", "/")
-                    relative = PurePosixPath(raw_name)
+                    relative = PurePosixPath(item.filename.replace("\\", "/"))
                     if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
                         raise HTTPException(status_code=400, detail="ZIP contains an unsafe file path")
-                    # Reject Unix symlinks and other special file types.
                     mode = (item.external_attr >> 16) & 0xFFFF
                     if mode and (mode & 0o170000) not in {0, 0o100000, 0o040000}:
                         raise HTTPException(status_code=400, detail="ZIP contains a link or special file")
@@ -97,24 +93,27 @@ async def upload_repository_zip(
         except zipfile.BadZipFile as exc:
             raise HTTPException(status_code=400, detail="Invalid ZIP archive") from exc
 
-        # GitHub ZIP downloads commonly wrap files in a single root directory.
         children = list(root.iterdir())
-        if len(children) == 1 and children[0].is_dir() and not (children[0] / ".git").exists():
-            source_root = children[0]
-        else:
-            source_root = root
+        source_root = (
+            children[0]
+            if len(children) == 1 and children[0].is_dir() and not (children[0] / ".git").exists()
+            else root
+        )
         run_git(["git", "init", "-b", branch], cwd=source_root, timeout=30)
         run_git(["git", "add", "-A"], cwd=source_root, timeout=120)
         run_git(
-            ["git", "-c", "user.name=RepoMind Import", "-c",
-             "user.email=import@repomind.local", "commit", "--allow-empty",
-             "-m", "Import uploaded repository"],
+            [
+                "git", "-c", "user.name=RepoMind Import", "-c",
+                "user.email=import@repomind.local", "commit", "--allow-empty",
+                "-m", "Import uploaded repository",
+            ],
             cwd=source_root,
             timeout=120,
         )
-
         engine = IngestionEngine(db)
-        job = await engine.create_job(repository.id, organization_id, branch, clone_url=str(source_root))
+        job = await engine.create_job(
+            repository.id, organization_id, branch, clone_url=str(source_root)
+        )
         await db.commit()
         try:
             await engine.run_job(job.id, clone_url=str(source_root))
