@@ -36,11 +36,18 @@ EXISTING_TABLES = {
 
 
 def upgrade() -> None:
-    # Render may install extensions in a dedicated schema; SQLAlchemy emits VECTOR
-    # without a schema qualifier, so keep pgvector visible in the default search path.
-    op.execute("ALTER EXTENSION vector SET SCHEMA public")
-    op.execute("SET search_path TO public")
     bind: Connection = op.get_bind()
+    vector_schema = bind.execute(
+        sa.text(
+            "SELECT n.nspname FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace "
+            "WHERE e.extname = 'vector'"
+        )
+    ).scalar_one()
+    quoted_schema = bind.dialect.identifier_preparer.quote(vector_schema)
+    # SQLAlchemy emits VECTOR without a schema qualifier. Include the schema
+    # where Render installed pgvector in this migration connection.
+    op.execute(sa.text(f"SET search_path TO {quoted_schema}, public"))
     for table in Base.metadata.sorted_tables:
         if table.name in EXISTING_TABLES:
             continue
