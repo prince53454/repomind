@@ -22,8 +22,9 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    vector_schema = bind.execute(sa.text("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'")).scalar_one()
     inspector = sa.inspect(bind)
-    existing = {column["name"] for column in inspector.get_columns("code_chunks")}
+    existing = {column["name"] for column in inspector.get_columns("code_chunks", schema=vector_schema)}
     columns: list[tuple[str, TypeEngine[Any]]] = [
         ("commit_sha", sa.String(64)),
         ("symbol_name", sa.String(300)),
@@ -34,8 +35,8 @@ def upgrade() -> None:
     ]
     for name, column_type in columns:
         if name not in existing:
-            op.add_column("code_chunks", sa.Column(name, column_type, nullable=True))
-    fks = {fk["name"] for fk in inspector.get_foreign_keys("code_chunks")}
+            op.add_column("code_chunks", sa.Column(name, column_type, nullable=True), schema=vector_schema)
+    fks = {fk["name"] for fk in inspector.get_foreign_keys("code_chunks", schema=vector_schema)}
     if "fk_code_chunks_parent_symbol" not in fks:
         op.create_foreign_key(
             "fk_code_chunks_parent_symbol",
@@ -44,6 +45,8 @@ def upgrade() -> None:
             ["parent_symbol_id"],
             ["id"],
             ondelete="SET NULL",
+            source_schema=vector_schema,
+            referent_schema=vector_schema,
         )
 
 
