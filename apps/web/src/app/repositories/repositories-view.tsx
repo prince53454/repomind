@@ -45,21 +45,19 @@ async function waitForIngestion(
 
 export function RepositoriesView() {
   const { isLoading: authLoading, isAuthenticated, user } = useAuth();
-  const orgsState = useAsync<Organization[]>(
-    () => {
-      if (authLoading) return Promise.resolve([]);
-      if (!isAuthenticated) {
-        return Promise.reject(new Error("Sign in to load organizations."));
-      }
-      return api.organizations();
-    },
-    [authLoading, isAuthenticated, user?.id],
-  );
+  const orgsState = useAsync<Organization[]>(() => {
+    if (authLoading) return Promise.resolve([]);
+    if (!isAuthenticated) {
+      return Promise.reject(new Error("Sign in to load organizations."));
+    }
+    return api.organizations();
+  }, [authLoading, isAuthenticated, user?.id]);
   const [orgId, setOrgId] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [name, setName] = useState("");
   const [cloneUrl, setCloneUrl] = useState("");
+  const [archive, setArchive] = useState<File | null>(null);
   const [branch, setBranch] = useState("main");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -94,9 +92,39 @@ export function RepositoriesView() {
       setError("Choose an organization and workspace first.");
       return;
     }
+    if (!archive && !cloneUrl.trim()) {
+      setError("Enter a public repository URL or choose a ZIP file.");
+      return;
+    }
     setIsSubmitting(true);
     setSteps([]);
     try {
+      if (archive) {
+        setSteps([{ id: "upload", label: "Upload and safely extract ZIP", status: "running" }]);
+        const imported = await api.uploadRepositoryZip(selectedOrg, selectedWorkspace, {
+          name: name.trim(),
+          branch: branch.trim() || "main",
+          archive,
+        });
+        setLastRepoId(imported.repository_id);
+        setSteps([
+          {
+            id: "upload",
+            label: "Upload and index repository",
+            status: imported.status === "succeeded" ? "done" : "error",
+            detail: imported.error_message ?? `${imported.file_count} files indexed`,
+          },
+        ]);
+        if (imported.status !== "succeeded") {
+          throw new Error(imported.error_message ?? "ZIP import failed.");
+        }
+        setMessage(`Imported "${name.trim()}": ${imported.file_count} files indexed.`);
+        setName("");
+        setCloneUrl("");
+        setArchive(null);
+        setRefreshKey((key) => key + 1);
+        return;
+      }
       setSteps([{ id: "create", label: "Create repository record", status: "running" }]);
       const repo = await api.createRepository(selectedOrg, selectedWorkspace, {
         name: name.trim(),
@@ -179,7 +207,7 @@ export function RepositoriesView() {
       <PageHeader
         eyebrow="Workspace"
         title="Repositories"
-        description="Add GitHub repositories, run background ingestion, and open indexed details."
+        description="Import a public repository by URL or upload a ZIP, then analyse its code."
       />
       {orgsState.status === "loading" && <p>Loading organizations…</p>}
       {orgsState.status === "error" && (
@@ -225,7 +253,7 @@ export function RepositoriesView() {
 
       {selectedOrg && selectedWorkspace && (
         <form onSubmit={handleSubmit} className="mb-6 space-y-3 rounded-lg border p-4">
-          <h2 className="text-sm font-semibold">Add and ingest a repository</h2>
+          <h2 className="text-sm font-semibold">Import a repository</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="repo-name">Name</Label>
@@ -248,23 +276,35 @@ export function RepositoriesView() {
               />
             </div>
             <div className="space-y-1.5 sm:col-span-3">
-              <Label htmlFor="repo-clone-url">Clone URL (https://github.com/owner/repo)</Label>
+              <Label htmlFor="repo-clone-url">Public repository URL</Label>
               <Input
                 id="repo-clone-url"
                 type="url"
                 value={cloneUrl}
                 onChange={(event) => setCloneUrl(event.target.value)}
                 placeholder="https://github.com/owner/repo"
-                required
+                disabled={!!archive}
               />
             </div>
           </div>
+          <div className="space-y-1.5 sm:col-span-3">
+            <Label htmlFor="repo-archive">Or upload repository ZIP (max 100 MB)</Label>
+            <Input
+              id="repo-archive"
+              type="file"
+              accept=".zip,application/zip"
+              disabled={!!cloneUrl.trim() || isSubmitting}
+              onChange={(event) => setArchive(event.target.files?.[0] ?? null)}
+            />
+            {archive && <p className="text-xs text-muted-foreground">Selected: {archive.name}</p>}
+          </div>
           <Button type="submit" size="sm" loading={isSubmitting}>
             <Plus aria-hidden="true" className="size-3.5" />
-            {isSubmitting ? "Cloning and indexing…" : "Add and fetch repository"}
+            {isSubmitting ? "Importing and indexing…" : "Import repository"}
           </Button>
           <p className="text-xs text-muted-foreground">
-            Clicking the button creates the repository record and starts cloning and indexing.
+            Choose one source: a public Git URL or a ZIP archive. Repository scripts are not
+            executed during import.
           </p>
           {message && (
             <p role="status" className="text-sm text-muted-foreground">

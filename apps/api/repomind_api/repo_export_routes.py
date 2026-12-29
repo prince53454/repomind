@@ -23,8 +23,8 @@ from starlette.background import BackgroundTask
 from repomind_api.auth import CurrentUser
 from repomind_api.authorization import require_organization_membership
 from repomind_api.db import DbSession
-from repomind_api.ingestion import IngestionConfig
-from repomind_api.models import ApprovalRequest, Repository, RepositoryFile, Workspace
+from repomind_api.ingestion import IngestionConfig, run_git
+from repomind_api.models import ApprovalRequest, CodePatch, Repository, RepositoryFile, Workspace
 
 router = APIRouter(tags=["repository-export"])
 
@@ -57,21 +57,20 @@ def _github_request(
         return result if isinstance(result, dict) else {}
 
 
-def _build_archive(repository_id: uuid.UUID, paths: list[str]) -> Path:
-    """Write a zip of the stored repository to disk and return its path."""
-    storage_root = IngestionConfig().storage_root
+def _build_archive(repository_id: uuid.UUID) -> Path:
+    """Archive the current working tree, including approved repairs, without Git metadata."""
+    repo_root = IngestionConfig().storage_root / str(repository_id)
     with tempfile.NamedTemporaryFile(
         prefix=f"repomind-{repository_id}-", suffix=".zip", delete=False
     ) as handle:
         tmp_path = Path(handle.name)
     try:
         with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as archive:
-            for rel_path in paths:
-                path = storage_root / str(repository_id) / rel_path
-                if path.is_file() and not path.is_symlink():
-                    archive.write(path, rel_path)
-                else:
-                    archive.writestr(rel_path, "")
+            for path in repo_root.rglob("*"):
+                relative = path.relative_to(repo_root)
+                if not path.is_file() or path.is_symlink() or ".git" in relative.parts:
+                    continue
+                archive.write(path, relative.as_posix())
     except Exception:
         tmp_path.unlink(missing_ok=True)
         raise
@@ -97,19 +96,57 @@ async def download_repository(
     db: DbSession,
     organization_id: uuid.UUID,
 ) -> FileResponse:
-    await require_organization_membership(db, user, organization_id, "viewer")
+    # Download is also the explicit user action that applies previously approved repairs.
+    await require_organization_membership(db, user, organization_id, "developer")
     repository = await _resolve_repository(db, repository_id, organization_id)
-    paths = list(
+    repo_root = IngestionConfig().storage_root / str(repository.id)
+    approved = list(
         await db.scalars(
-            select(RepositoryFile.path).where(RepositoryFile.repository_id == repository_id)
+            select(CodePatch)
+            .where(
+                CodePatch.repository_id == repository.id,
+                CodePatch.status == "approved",
+                CodePatch.deleted_at.is_(None),
+            )
+            .order_by(CodePatch.created_at.asc())
         )
     )
-    # Build the archive on disk, not in RAM, so huge repositories stay bounded.
-    tmp_path = await asyncio.to_thread(_build_archive, repository.id, paths)
+    if approved:
+        if not (repo_root / ".git").is_dir():
+            raise HTTPException(
+                status_code=409,
+                detail="Repository working copy is unavailable for safe repair application",
+            )
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", suffix=".patch", delete=False
+        ) as handle:
+            handle.write("\n".join(patch.diff for patch in approved))
+            patch_path = Path(handle.name)
+        try:
+            await asyncio.to_thread(
+                run_git,
+                ["git", "-C", str(repo_root), "apply", "--check", str(patch_path)],
+                timeout=120,
+            )
+            await asyncio.to_thread(
+                run_git, ["git", "-C", str(repo_root), "apply", str(patch_path)], timeout=120
+            )
+            for patch in approved:
+                patch.status = "applied"
+            await db.commit()
+        except Exception as exc:
+            await db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail=f"Approved repairs could not be applied: {str(exc)[:500]}",
+            ) from exc
+        finally:
+            await asyncio.to_thread(patch_path.unlink, missing_ok=True)
+    tmp_path = await asyncio.to_thread(_build_archive, repository.id)
     return FileResponse(
         tmp_path,
         media_type="application/zip",
-        filename=f"{repository.name}.zip",
+        filename=f"{repository.name}-repaired.zip",
         background=BackgroundTask(tmp_path.unlink, missing_ok=True),
     )
 

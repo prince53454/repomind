@@ -84,7 +84,9 @@ async function readErrorMessage(response: Response): Promise<string> {
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const doFetch = (token: string | null) => {
     const headers: Record<string, string> = {
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(init?.body && !(init.body instanceof FormData || init.body instanceof Blob)
+        ? { "Content-Type": "application/json" }
+        : {}),
       ...((init?.headers as Record<string, string> | undefined) ?? {}),
     };
     if (token) {
@@ -414,6 +416,25 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  uploadRepositoryZip: (
+    orgId: string,
+    workspaceId: string,
+    payload: { name: string; branch: string; archive: File },
+  ) =>
+    apiFetch<{
+      repository_id: string;
+      job_id: string;
+      status: string;
+      file_count: number;
+      error_message: string | null;
+    }>(
+      `/api/v1/organizations/${orgId}/workspaces/${workspaceId}/repositories/upload?name=${encodeURIComponent(payload.name)}&branch=${encodeURIComponent(payload.branch)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/zip" },
+        body: payload.archive,
+      },
+    ),
   startIngestion: (
     repoId: string,
     payload: { clone_url: string; branch: string; background?: boolean },
@@ -596,10 +617,25 @@ export const api = {
   markAllNotificationsRead: (orgId: string) =>
     apiFetch<any>(`/api/v1/organizations/${orgId}/notifications/read-all`, { method: "POST" }),
 
-  downloadRepository: (orgId: string, repoId: string) =>
-    fetch(`${apiUrl(`/api/v1/repositories/${repoId}/download?organization_id=${orgId}`)}`, {
-      credentials: "include",
-    }),
+  downloadRepository: async (orgId: string, repoId: string) => {
+    let token = accessToken;
+    if (!token) token = await refreshSession();
+    const url = apiUrl(`/api/v1/repositories/${repoId}/download?organization_id=${orgId}`);
+    const request = (access: string | null) =>
+      fetch(url, {
+        credentials: "include",
+        headers: access ? { Authorization: `Bearer ${access}` } : {},
+      });
+    let response = await request(token);
+    if (response.status === 401) {
+      token = await refreshSession();
+      if (token) response = await request(token);
+    }
+    if (!response.ok) {
+      throw new ApiError(response.status, await readErrorMessage(response));
+    }
+    return response;
+  },
   publishToGitHub: (orgId: string, repoId: string, payload: Record<string, unknown>) =>
     apiFetch<any>(`/api/v1/repositories/${repoId}/publish/github?organization_id=${orgId}`, {
       method: "POST",

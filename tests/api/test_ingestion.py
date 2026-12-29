@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import tempfile
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -201,3 +203,39 @@ def test_symlink_rejection() -> None:
         pytest.skip("symlink not supported")
     found = reject_symlinks(Path(d))
     assert len(found) >= 1
+
+
+def test_zip_repository_import_success(client: TestClient) -> None:
+    token = _register_and_login(client, "zip-ing@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    org = client.post(
+        "/api/v1/organizations",
+        json={"name": "ZIP Org", "slug": "zip-org"},
+        headers=headers,
+    )
+    assert org.status_code == 201
+    org_id = org.json()["id"]
+    workspace = client.post(
+        f"/api/v1/organizations/{org_id}/workspaces",
+        json={"name": "ZIP Workspace", "slug": "zip-workspace"},
+        headers=headers,
+    )
+    assert workspace.status_code == 201
+    workspace_id = workspace.json()["id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("sample-repo/README.md", "# uploaded repo\n")
+        archive.writestr("sample-repo/main.py", "print('zip import')\n")
+
+    response = client.post(
+        f"/api/v1/organizations/{org_id}/workspaces/{workspace_id}/repositories/upload"
+        "?name=zip-demo&branch=main",
+        content=archive_buffer.getvalue(),
+        headers={**headers, "Content-Type": "application/zip"},
+    )
+    assert response.status_code == 201
+    result = response.json()
+    assert result["status"] == "succeeded"
+    assert result["file_count"] == 2
+    assert result["error_message"] is None
