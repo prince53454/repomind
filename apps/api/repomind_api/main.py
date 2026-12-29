@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -38,6 +40,17 @@ from repomind_core.logging import configure_logging
 SERVICE_NAME = "api"
 
 
+def _run_database_migrations(database_url: str) -> None:
+    """Apply Alembic migrations before starting background workers."""
+    from alembic import command
+    from alembic.config import Config
+
+    repository_root = Path(__file__).resolve().parents[3]
+    config = Config(str(repository_root / "apps" / "api" / "alembic.ini"))
+    config.attributes["database_url"] = database_url
+    command.upgrade(config, "head")
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the API app with settings-driven logging, CORS and health checks."""
 
@@ -50,6 +63,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if resolved.environment != "test":
+            await asyncio.to_thread(_run_database_migrations, resolved.database_url)
         engine = create_db_engine(
             resolved.database_url,
             pool_size=resolved.db_pool_size,
