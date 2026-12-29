@@ -53,6 +53,9 @@ def upgrade() -> None:
             continue
         table.create(bind, checkfirst=True)
 
+    # Restore the database default before Alembic updates its version table.
+    op.execute("SET search_path TO DEFAULT")
+
     with op.batch_alter_table("repositories") as batch_op:
         batch_op.add_column(sa.Column("project_id", sa.Uuid(), nullable=True))
         batch_op.add_column(sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True))
