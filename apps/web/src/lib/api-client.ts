@@ -84,7 +84,8 @@ async function readErrorMessage(response: Response): Promise<string> {
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const doFetch = (token: string | null) => {
     const headers: Record<string, string> = {
-      ...(init?.body && !(init.body instanceof FormData || init.body instanceof Blob)\n        ? { "Content-Type": "application/json" }\n        : {}),
+      ...(init?.body && !(init.body instanceof FormData || init.body instanceof Blob)
+        ? { "Content-Type": "application/json" }\n        : {}),
       ...((init?.headers as Record<string, string> | undefined) ?? {}),
     };
     if (token) {
