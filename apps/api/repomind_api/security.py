@@ -77,7 +77,7 @@ def set_auth_cookies(
         value=refresh_token,
         httponly=True,
         secure=secure,
-        samesite="strict",
+        samesite="none" if secure else "lax",
         path=REFRESH_COOKIE_PATH,
         max_age=max_age,
     )
