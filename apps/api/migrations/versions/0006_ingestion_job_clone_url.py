@@ -20,18 +20,20 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    schema = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
     inspector = sa.inspect(bind)
-    existing = {column["name"] for column in inspector.get_columns("ingestion_jobs")}
+    existing = {column["name"] for column in inspector.get_columns("ingestion_jobs", schema=schema)}
     if "clone_url" not in existing:
         op.add_column(
             "ingestion_jobs",
             sa.Column("clone_url", sa.String(length=1000), nullable=True),
+            schema=schema,
         )
 
 
 def downgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
-    existing = {column["name"] for column in inspector.get_columns("ingestion_jobs")}
+    existing = {column["name"] for column in inspector.get_columns("ingestion_jobs", schema=schema)}
     if "clone_url" in existing:
         op.drop_column("ingestion_jobs", "clone_url")
