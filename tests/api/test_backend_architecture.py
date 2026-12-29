@@ -59,7 +59,6 @@ def _register_and_login(client: TestClient, email: str) -> str:
         json={"email": email, "password": "strong-password-123"},
     )
     assert reg.status_code == 201
-    client.post("/api/v1/auth/verify-email", json={"token": reg.json()["verification_token"]})
     login = client.post(
         "/api/v1/auth/login", json={"email": email, "password": "strong-password-123"}
     )
