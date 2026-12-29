@@ -20,10 +20,11 @@ depends_on: str | Sequence[str] | None = None
 
 def _create_index_if_missing(table: str, index: str, column: str) -> None:
     bind = op.get_bind()
+    schema = bind.execute(sa.text("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'")).scalar_one()
     inspector = sa.inspect(bind)
-    existing = {item["name"] for item in inspector.get_indexes(table)}
+    existing = {item["name"] for item in inspector.get_indexes(table, schema=schema)}
     if index not in existing:
-        op.create_index(index, table, [column], unique=False)
+        op.create_index(index, table, [column], unique=False, schema=schema)
 
 
 def upgrade() -> None:
@@ -35,10 +36,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
+    schema = bind.execute(sa.text("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'")).scalar_one()
     inspector = sa.inspect(bind)
-    deps = {item["name"] for item in inspector.get_indexes("code_dependencies")}
+    deps = {item["name"] for item in inspector.get_indexes("code_dependencies", schema=schema)}
     if "ix_code_dependencies_target_symbol_id" in deps:
-        op.drop_index("ix_code_dependencies_target_symbol_id", table_name="code_dependencies")
-    chunks = {item["name"] for item in inspector.get_indexes("code_chunks")}
+        op.drop_index("ix_code_dependencies_target_symbol_id", table_name="code_dependencies", schema=schema)
+    chunks = {item["name"] for item in inspector.get_indexes("code_chunks", schema=schema)}
     if "ix_code_chunks_parent_symbol_id" in chunks:
-        op.drop_index("ix_code_chunks_parent_symbol_id", table_name="code_chunks")
+        op.drop_index("ix_code_chunks_parent_symbol_id", table_name="code_chunks", schema=schema)
