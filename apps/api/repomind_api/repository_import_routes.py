@@ -72,17 +72,22 @@ async def upload_repository_zip(
         try:
             with zipfile.ZipFile(io.BytesIO(payload)) as zipped:
                 for item in zipped.infolist():
+                    count += 1
                     if item.is_dir():
                         continue
-                    count += 1
                     if count > MAX_ARCHIVE_FILES:
                         raise HTTPException(status_code=413, detail="ZIP contains too many files")
                     relative = PurePosixPath(item.filename.replace("\\", "/"))
-                    if relative.is_absolute() or any(
-                        part in {"", ".", ".."} for part in relative.parts
+                    if (
+                        relative.is_absolute()
+                        or not relative.parts
+                        or ":" in relative.parts[0]
+                        or any(part in {"", ".", ".."} for part in relative.parts)
+                        or any("\x00" in part for part in relative.parts)
+                        or ".git" in relative.parts
                     ):
                         raise HTTPException(
-                            status_code=400, detail="ZIP contains an unsafe file path"
+                            status_code=400, detail="ZIP contains an unsafe or reserved file path"
                         )
                     mode = (item.external_attr >> 16) & 0xFFFF
                     if mode and (mode & 0o170000) not in {0, 0o100000, 0o040000}:
